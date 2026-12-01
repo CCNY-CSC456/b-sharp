@@ -11,7 +11,7 @@ import json
 from datetime import datetime, timezone
 
 from src.radar.airplane.runway_requests import send_to_tower
-###
+##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
 ### 2
 import json
@@ -22,9 +22,9 @@ from src.radar.airplane.aircraft_repo import (
 from src.radar.airplane.runway_requests import send_aircraft_info, send_as_tower, send_to_tower
 from src.radar.airplane.tower_inbox import as_coordinate, from_tower, is_int
 
-UNSAFE_SEPARATION = "UNSAFE_SEPARATION"                    # tower -> radar
+UNSAFE_SEPARATION          = "UNSAFE_SEPARATION"                    # tower -> radar
 UNSAFE_SEPARATION_RESOLVED = "UNSAFE_SEPARATION_RESOLVED"  # radar -> tower
-###
+##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
 ### 3
 import json
@@ -38,37 +38,44 @@ from src.radar.airplane.aircraft_repo import TIME_FORMAT, get_aircraft, now, rec
 REQUEST_LANDING = "REQUEST_LANDING"    # radar -> tower
 REQUEST_TAKEOFF = "REQUEST_TAKEOFF"    # radar -> tower
 RUNWAY_ASSIGNED = "RUNWAY_ASSIGNED"    # tower -> radar, includes "runway_id"
-NO_RUNWAY = "NO_RUNWAY"                # tower -> radar
-LANDED = "LANDED"                      # radar -> tower, plane is off the runway (REQ-RAD-014)
-DEPARTED = "DEPARTED"                  # radar -> tower, plane has left (REQ-RAD-014)
-PARKED = "PARKED"                      # radar -> tower, landed plane is off its runway (REQ-RAD-019)
-AIRCRAFT_INFO = "AIRCRAFT_INFO"        # radar -> tower, a plane's current data (REQ-RAD-016)
-###
+NO_RUNWAY       = "NO_RUNWAY"          # tower -> radar
+LANDED          = "LANDED"             # radar -> tower, plane is off the runway (REQ-RAD-014)
+DEPARTED        = "DEPARTED"           # radar -> tower, plane has left (REQ-RAD-014)
+PARKED          = "PARKED"             # radar -> tower, landed plane is off its runway (REQ-RAD-019)
+AIRCRAFT_INFO   = "AIRCRAFT_INFO"      # radar -> tower, a plane's current data (REQ-RAD-016)
+##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
-### 4
+### 5 (conflicts.py)
 
-from src.radar.airplane.conflicts import (
-    #CONFLICT_REASONS,
-    fake_conflict_resolved,
-    #get_conflict,
-    #get_conflicts,
-    #open_conflict,
+import json
+
+from src.radar.airplane.aircraft_repo import (
+    TIME_FORMAT, close_conflict, get_aircraft, insert_conflict, is_handled, latest_flight_conflict, mark_handled,
+    now, select_conflicts, touch_aircraft,
 )
+from src.radar.airplane.runway_requests import send_aircraft_info, send_as_tower, send_to_tower
+from src.radar.airplane.tower_inbox import from_tower
 
-from src.radar.airplane.runway_requests import (
-    #check_tower_replies,
-    fake_tower_reply,
-    #report_departed,
-    #report_landed,
-    #report_parked,
-    #request_landing,
-    #request_takeoff,
-    #send_aircraft_info,
-)
+CONFLICT = "CONFLICT"                    # radar -> tower
+CONFLICT_RESOLVED = "CONFLICT_RESOLVED"  # tower -> radar
 
-from src.radar.airplane.separation import fake_unsafe_separation
+# reason code (what radar stores and the CLI shows) -> the warning sentence.
+# Tower moves the plane up the queue 1 / 2 / 3 places for these. None of them are emergencies.
+CONFLICT_REASONS = {
+    "LATE_2H":  "is running 2+ hours late",
+    "LATE_4H":  "is running 4+ hours late",
+    "LOW_FUEL": "is low on fuel (non-emergency)",
+}
 
-###
+# reason code -> tower's exact text (REQ-TOW-015). Tower ignores any other text.
+REASON_TEXT = {
+    "LATE_2H":  "Late by +2 hour",
+    "LATE_4H":  "Late by +4 hour",
+    "LOW_FUEL": "Low on Gas",
+}
+REASON_CODE = {text: code for code, text in REASON_TEXT.items()}
+
+##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
 
 def _now_iso() -> str:
@@ -274,6 +281,8 @@ def cmd_fake_conflict_resolved(conn, args: argparse.Namespace) -> None:
         "Run `run --once` to handle it."
     )
 
+##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
+
 # NOTE Transplants of things clearly not for prod these may not be adequately
 # rewired up yet and thus may need to be commented out
 
@@ -329,3 +338,15 @@ def fake_resolve(conn):
 
   fake_conflict_resolved(conflict)
   print(f"\nTower resolved {conflict['conflict_id']} (test message). Run `run --once` to handle it.")
+
+
+# NOTE: may already be covered by other fake versions earlier
+def fake_conflict_resolved(conflict, send=send_as_tower, clock=now):
+    """TESTING ONLY: send radar a CONFLICT_RESOLVED as if tower sent it. Returns it as a dict."""
+    stamp = clock()
+    reply = {"type": CONFLICT_RESOLVED, "conflict_id": int(stamp.timestamp()), "aircraft_id": conflict["aircraft_id"],
+             "reason": REASON_TEXT[conflict["reason"]], "queue_position": None,
+             "timestamp": stamp.strftime(TIME_FORMAT)}
+    send(json.dumps(reply))
+    return reply
+

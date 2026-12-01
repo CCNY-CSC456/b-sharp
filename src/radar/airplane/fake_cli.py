@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from src.radar.airplane.aircraft_repo import get_aircraft, init_db
-from src.radar.airplane.conflicts import fake_conflict_resolved, get_conflict, get_conflicts
-from src.radar.airplane.runway_requests import fake_tower_reply
-from src.radar.airplane.separation import fake_unsafe_separation
+from src.radar.airplane.conflicts import  get_conflict, get_conflicts
+
+from src.radar.airplane.mocking_radar import (
+  fake_conflict_resolved, fake_tower_reply, fake_unsafe_separation
+)
 
 FAKE_COMMAND_ARRAY_KEYS: dict[str, list[str]] = {
     "fake-tower-reply": ["aircraft_id", "runway_id"],

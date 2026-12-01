@@ -9,8 +9,9 @@ import pytest
 from src.radar.airplane.aircraft_repo import create_aircraft, get_aircraft, init_db, update_runway
 from src.radar.airplane.models import AircraftTelemetry, AircraftShim
 from src.radar.airplane.runway_requests import (
-    check_tower_replies, fake_tower_reply, request_landing, request_takeoff,
+    check_tower_replies,  request_landing, request_takeoff, # fake_tower_reply,
 )
+from src.radar.airplane.mocking_radar import (fake_tower_reply)
 
 OLD_TIME = datetime(2026, 1, 1, 12, 0, 0)
 

@@ -171,15 +171,3 @@ def send_as_tower(content):
     save_message("tower", "radar", content)
 
 
-def fake_tower_reply(aircraft_id, runway_id, send=send_as_tower):
-    """TESTING ONLY: answer radar the way tower will once tower's runway code exists.
-
-    A runway_id gives a RUNWAY_ASSIGNED reply. Empty or None gives a NO_RUNWAY reply.
-    Returns the message that was sent, as a dict.
-    """
-    if runway_id:
-        reply = {"type": RUNWAY_ASSIGNED, "aircraft_id": aircraft_id, "runway_id": runway_id}
-    else:
-        reply = {"type": NO_RUNWAY, "aircraft_id": aircraft_id}
-    send(json.dumps(reply))
-    return reply

@@ -14,15 +14,13 @@
 #   4. JSON file via @path/to/file.json:
 #        python -m src.radar.airplane create @plane.json
 #        python -m src.radar.airplane create --json @plane.json
-#   5. Optional interactive fallback when args are omitted or -i/--interactive is passed:
-#        python -m src.radar.airplane create -i
 #
 # R1 + R2 commands supported:
 #   create, list, set-altitude, set-position, send-info,
-#   request-landing, request-takeoff, check-replies, fake-tower-reply,
+#   request-landing, request-takeoff, check-replies,
 #   report-landed, report-departed, report-parked,
 #   run [--once], report-conflict, conflicts,
-#   fake-unsafe-separation, fake-conflict-resolved
+
 
 # NOTE: Claude, please review `test_cli.py` in Radar's tests before modifying this file.
 
@@ -60,7 +58,6 @@ class ParamSpec:
     name: str
     flags: tuple[str, ...]
     json_keys: tuple[str, ...]
-    prompt_fn: Callable[[], Any]
     cast: Callable[[Any], Any] = lambda v: v
     pos_type: Callable[[str], Any] | None = None
     flag_type: Callable[[str], Any] | None = None
@@ -179,12 +176,10 @@ def pick_value(
     pos_val: Any,
     json_data: dict[str, Any],
     json_keys: list[str] | tuple[str, ...],
-    interactive: bool,
-    prompt_fn: Callable[[], Any],
     cast_fn: Callable[[Any], Any] = lambda x: x,
     required: bool = True,
 ) -> Any:
-    """Resolve a field using precedence: explicit flag > positional arg > JSON > interactive prompt."""
+    """Resolve a field using precedence: explicit flag > positional arg > JSON."""
     if flag_val is not None:
         return cast_fn(flag_val)
     if pos_val is not None:
@@ -192,54 +187,11 @@ def pick_value(
     for key in json_keys:
         if key in json_data and json_data[key] is not None:
             return cast_fn(json_data[key])
-    if interactive:
-        return prompt_fn()
     if required:
         raise ValueError(
             f"Missing required value (tried flags, positionals, and JSON keys: {', '.join(json_keys)})"
         )
     return None
-
-
-def ask_text(question: str) -> str:
-    while True:
-        answer = input(f"{question}: ").strip()
-        if answer:
-            return answer
-        print("  This can't be empty.")
-
-
-def ask_number(question: str) -> float:
-    while True:
-        answer = input(f"{question}: ").strip()
-        try:
-            return float(answer)
-        except ValueError:
-            print("  Please type a number.")
-
-
-def ask_status() -> str:
-    while True:
-        answer = input(f"Status ({', '.join(STATUSES)}): ").strip()
-        try:
-            return normalize_status(answer)
-        except argparse.ArgumentTypeError as exc:
-            print(f"  {exc}")
-
-
-def ask_reason() -> str:
-    """Keep asking until the answer is a reason's number or name, e.g. '3' or 'LOW_FUEL'."""
-    from src.radar.airplane.conflicts import CONFLICT_REASONS
-
-    reasons = list(CONFLICT_REASONS)
-    for number, reason in enumerate(reasons, start=1):
-        print(f"  {number}. {reason:<9} (plane {CONFLICT_REASONS[reason]})")
-    while True:
-        answer = input("Reason (number or name): ").strip()
-        try:
-            return normalize_conflict_reason(answer)
-        except argparse.ArgumentTypeError as exc:
-            print(f"  {exc}")
 
 
 def _add_common_flags(parser: argparse.ArgumentParser) -> None:
@@ -248,12 +200,6 @@ def _add_common_flags(parser: argparse.ArgumentParser) -> None:
         dest="json_payload",
         metavar="JSON_OR_@FILE",
         help="Raw JSON string or @path/to/file.json supplying command fields",
-    )
-    parser.add_argument(
-        "-i",
-        "--interactive",
-        action="store_true",
-        help="Prompt interactively for any missing fields",
     )
 
 
@@ -278,12 +224,6 @@ def resolve_params(args: argparse.Namespace, spec: CommandSpec) -> dict[str, Any
             val = None
         pos_vals[p.name] = val
 
-    has_explicit_input = bool(json_data) or any(
-        getattr(args, p.name, None) is not None or pos_vals[p.name] is not None
-        for p in spec.params
-    )
-    interactive = bool(getattr(args, "interactive", False)) or not has_explicit_input
-
     resolved: dict[str, Any] = {}
     for p in spec.params:
         resolved[p.name] = pick_value(
@@ -291,8 +231,6 @@ def resolve_params(args: argparse.Namespace, spec: CommandSpec) -> dict[str, Any
             pos_val=pos_vals[p.name],
             json_data=json_data,
             json_keys=p.json_keys,
-            interactive=interactive,
-            prompt_fn=p.prompt_fn,
             cast_fn=p.cast,
             required=p.required,
         )
@@ -305,7 +243,6 @@ AIRCRAFT_ID_PARAM = ParamSpec(
     name="aircraft_id",
     flags=("--aircraft-id", "--id"),
     json_keys=("aircraft_id", "id"),
-    prompt_fn=lambda: ask_text("Aircraft ID"),
     cast=str,
     pos_metavar="AIRCRAFT_ID_OR_@JSON",
 )
@@ -314,7 +251,6 @@ LATITUDE_CREATE_PARAM = ParamSpec(
     name="latitude",
     flags=("--latitude", "--lat"),
     json_keys=("latitude", "lat"),
-    prompt_fn=lambda: ask_number("Latitude"),
     cast=float,
     pos_type=float,
     flag_type=float,
@@ -325,7 +261,6 @@ LONGITUDE_CREATE_PARAM = ParamSpec(
     name="longitude",
     flags=("--longitude", "--lon", "--lng"),
     json_keys=("longitude", "lon", "lng"),
-    prompt_fn=lambda: ask_number("Longitude"),
     cast=float,
     pos_type=float,
     flag_type=float,
@@ -336,7 +271,6 @@ LATITUDE_MOVE_PARAM = ParamSpec(
     name="latitude",
     flags=("--latitude", "--lat"),
     json_keys=("latitude", "lat"),
-    prompt_fn=lambda: ask_number("New latitude"),
     cast=float,
     pos_type=float,
     flag_type=float,
@@ -347,7 +281,6 @@ LONGITUDE_MOVE_PARAM = ParamSpec(
     name="longitude",
     flags=("--longitude", "--lon", "--lng"),
     json_keys=("longitude", "lon", "lng"),
-    prompt_fn=lambda: ask_number("New longitude"),
     cast=float,
     pos_type=float,
     flag_type=float,
@@ -358,7 +291,6 @@ ALTITUDE_CREATE_PARAM = ParamSpec(
     name="altitude",
     flags=("--altitude", "--alt"),
     json_keys=("altitude", "alt"),
-    prompt_fn=lambda: ask_number("Altitude (feet)"),
     cast=float,
     pos_type=float,
     flag_type=float,
@@ -369,7 +301,6 @@ ALTITUDE_SET_PARAM = ParamSpec(
     name="altitude",
     flags=("--altitude", "--alt"),
     json_keys=("altitude", "alt", "new_altitude"),
-    prompt_fn=lambda: ask_number("New altitude (feet)"),
     cast=float,
     pos_type=float,
     flag_type=float,
@@ -380,7 +311,6 @@ STATUS_PARAM = ParamSpec(
     name="status",
     flags=("--status",),
     json_keys=("status",),
-    prompt_fn=ask_status,
     cast=normalize_status,
     pos_type=normalize_status,
     flag_type=normalize_status,
@@ -391,7 +321,6 @@ REASON_PARAM = ParamSpec(
     name="reason",
     flags=("--reason",),
     json_keys=("reason",),
-    prompt_fn=ask_reason,
     cast=normalize_conflict_reason,
     pos_metavar="REASON",
 )
@@ -667,57 +596,57 @@ def build_parser() -> argparse.ArgumentParser:
 
 # --- Backward-Compatible `cmd_*` Entry Points ---
 
-def _call_named_cmd(cmd_name: str, conn, args: argparse.Namespace) -> None:
-    spec = _COMMAND_SPEC_BY_NAME[cmd_name]
-    _invoke_spec(conn, args, spec)
-
-
-def cmd_create(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("create", conn, args)
-
-
-def cmd_set_altitude(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("set-altitude", conn, args)
-
-
-def cmd_set_position(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("set-position", conn, args)
-
-
-def cmd_send_info(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("send-info", conn, args)
-
-
-def cmd_request(conn, args: argparse.Namespace, ask_tower, kind: str) -> None:
-    aircraft_id = resolve_params(args, _COMMAND_SPEC_BY_NAME["request-landing"])["aircraft_id"]
-    ask_tower(conn, aircraft_id)
-    print(f"\nSent {kind} request for {aircraft_id} to tower.")
-
-
-def cmd_report(conn, args: argparse.Namespace, tell_tower, done: str) -> None:
-    aircraft_id = resolve_params(args, _COMMAND_SPEC_BY_NAME["report-landed"])["aircraft_id"]
-    tell_tower(conn, aircraft_id)
-    print(f"\nTold tower {aircraft_id} {done}.")
-
-
-def cmd_check_replies(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("check-replies", conn, args)
-
-
-def cmd_list(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("list", conn, args)
-
-
-def cmd_run(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("run", conn, args)
-
-
-def cmd_report_conflict(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("report-conflict", conn, args)
-
-
-def cmd_conflicts(conn, args: argparse.Namespace) -> None:
-    _call_named_cmd("conflicts", conn, args)
+# def _call_named_cmd(cmd_name: str, conn, args: argparse.Namespace) -> None:
+#     spec = _COMMAND_SPEC_BY_NAME[cmd_name]
+#     _invoke_spec(conn, args, spec)
+#
+#
+# def cmd_create(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("create", conn, args)
+#
+#
+# def cmd_set_altitude(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("set-altitude", conn, args)
+#
+#
+# def cmd_set_position(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("set-position", conn, args)
+#
+#
+# def cmd_send_info(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("send-info", conn, args)
+#
+#
+# def cmd_request(conn, args: argparse.Namespace, ask_tower, kind: str) -> None:
+#     aircraft_id = resolve_params(args, _COMMAND_SPEC_BY_NAME["request-landing"])["aircraft_id"]
+#     ask_tower(conn, aircraft_id)
+#     print(f"\nSent {kind} request for {aircraft_id} to tower.")
+#
+#
+# def cmd_report(conn, args: argparse.Namespace, tell_tower, done: str) -> None:
+#     aircraft_id = resolve_params(args, _COMMAND_SPEC_BY_NAME["report-landed"])["aircraft_id"]
+#     tell_tower(conn, aircraft_id)
+#     print(f"\nTold tower {aircraft_id} {done}.")
+#
+#
+# def cmd_check_replies(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("check-replies", conn, args)
+#
+#
+# def cmd_list(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("list", conn, args)
+#
+#
+# def cmd_run(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("run", conn, args)
+#
+#
+# def cmd_report_conflict(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("report-conflict", conn, args)
+#
+#
+# def cmd_conflicts(conn, args: argparse.Namespace) -> None:
+#     _call_named_cmd("conflicts", conn, args)
 
 
 def main(argv: list[str] | None = None) -> None:
