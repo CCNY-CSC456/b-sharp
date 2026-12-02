@@ -6,7 +6,6 @@ from typing import Any, Callable, Iterable, Sequence
 _VALID_ALIGNS = {"<", ">", "^"}
 
 
-
 def format_cell(value: Any, empty_value: str = "-") -> str:
     """Convert a cell value to text, replacing None or empty string with `empty_value`."""
     if value is None or value == "":
@@ -51,6 +50,35 @@ class FieldSpec:
 
     label: str
     getter: Callable[[Any], str]
+
+
+AIRCRAFT_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec("ID", lambda r: r[0], align="<"),
+    ColumnSpec("Latitude", lambda r: r[1], align=">", fmt=lambda v: f"{v:.4f}"),
+    ColumnSpec("Longitude", lambda r: r[2], align=">", fmt=lambda v: f"{v:.4f}"),
+    ColumnSpec("Altitude", lambda r: r[3], align=">", fmt=lambda v: f"{v:.1f}"),
+    ColumnSpec("Status", lambda r: r[4], align="<"),
+    ColumnSpec("Runway", lambda r: r[6], align="<"),
+    ColumnSpec("Timestamp", lambda r: r[5], align="<"),
+)
+
+CONFLICT_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec("Aircraft", lambda c: c["aircraft_id"], align="<"),
+    ColumnSpec("Reason", lambda c: c["reason"], align="<"),
+    ColumnSpec("Status", lambda c: c["status"], align="<"),
+    ColumnSpec("Opened", lambda c: c["opened_at"], align="<"),
+    ColumnSpec("Resolved", lambda c: c["resolved_at"], align="<"),
+    ColumnSpec("ID", lambda c: c["conflict_id"], align="<"),
+)
+
+AIRCRAFT_INFO_FIELDS: tuple[FieldSpec, ...] = (
+    FieldSpec("Latitude", lambda info: f"{info['latitude']:.4f}"),
+    FieldSpec("Longitude", lambda info: f"{info['longitude']:.4f}"),
+    FieldSpec("Altitude", lambda info: f"{info['altitude']:.1f} ft"),
+    FieldSpec("Status", lambda info: str(info["status"])),
+    FieldSpec("Runway", lambda info: format_cell(info["runway_id"])),
+    FieldSpec("Updated", lambda info: str(info["timestamp"])),
+)
 
 
 def render_table(
@@ -112,36 +140,75 @@ def render_fields(heading: str, fields: Sequence[FieldSpec], payload: Any) -> st
         lines.append(f"  {formatted_label:<{label_width}} {field.getter(payload)}")
     return "\n".join(lines)
 
-###
 
-# these were in __main__ (the real cli) and I don't know why the LLM did that.
+def format_created(aircraft_id: str) -> str:
+    return f"\nCreated airplane {aircraft_id} and sent it to tower."
 
-# --- Declarative Output Specs ---
 
-AIRCRAFT_COLUMNS: tuple[ColumnSpec, ...] = (
-    ColumnSpec("ID", lambda r: r[0], align="<"),
-    ColumnSpec("Latitude", lambda r: r[1], align=">", fmt=lambda v: f"{v:.4f}"),
-    ColumnSpec("Longitude", lambda r: r[2], align=">", fmt=lambda v: f"{v:.4f}"),
-    ColumnSpec("Altitude", lambda r: r[3], align=">", fmt=lambda v: f"{v:.1f}"),
-    ColumnSpec("Status", lambda r: r[4], align="<"),
-    ColumnSpec("Runway", lambda r: r[6], align="<"),
-    ColumnSpec("Timestamp", lambda r: r[5], align="<"),
-)
+def format_altitude_set(aircraft_id: str, altitude: Any) -> str:
+    return f"\nSet {aircraft_id} altitude to {altitude} feet and sent the update to tower."
 
-CONFLICT_COLUMNS: tuple[ColumnSpec, ...] = (
-    ColumnSpec("Aircraft", lambda c: c["aircraft_id"], align="<"),
-    ColumnSpec("Reason", lambda c: c["reason"], align="<"),
-    ColumnSpec("Status", lambda c: c["status"], align="<"),
-    ColumnSpec("Opened", lambda c: c["opened_at"], align="<"),
-    ColumnSpec("Resolved", lambda c: c["resolved_at"], align="<"),
-    ColumnSpec("ID", lambda c: c["conflict_id"], align="<"),
-)
 
-AIRCRAFT_INFO_FIELDS: tuple[FieldSpec, ...] = (
-    FieldSpec("Latitude", lambda info: f"{info['latitude']:.4f}"),
-    FieldSpec("Longitude", lambda info: f"{info['longitude']:.4f}"),
-    FieldSpec("Altitude", lambda info: f"{info['altitude']:.1f} ft"),
-    FieldSpec("Status", lambda info: str(info["status"])),
-    FieldSpec("Runway", lambda info: format_cell(info["runway_id"])),
-    FieldSpec("Updated", lambda info: str(info["timestamp"])),
-)
+def format_position_set(aircraft_id: str, latitude: Any, longitude: Any) -> str:
+    return f"\nMoved {aircraft_id} to ({latitude}, {longitude}) and sent the update to tower."
+
+
+def format_sent_info(aircraft_id: str, info: Any) -> str:
+    return render_fields(f"Sent {aircraft_id} to tower:", AIRCRAFT_INFO_FIELDS, info)
+
+
+def format_landing_requested(aircraft_id: str) -> str:
+    return f"\nSent landing request for {aircraft_id} to tower."
+
+
+def format_takeoff_requested(aircraft_id: str) -> str:
+    return f"\nSent takeoff request for {aircraft_id} to tower."
+
+
+def format_landed(aircraft_id: str) -> str:
+    return f"\nTold tower {aircraft_id} has landed."
+
+
+def format_departed(aircraft_id: str) -> str:
+    return f"\nTold tower {aircraft_id} has departed."
+
+
+def format_parked(aircraft_id: str) -> str:
+    return f"\nTold tower {aircraft_id} has parked."
+
+
+def format_replies(results: Sequence[str]) -> str:
+    if not results:
+        return "No replies from tower about radar's planes."
+    return "\n".join(results)
+
+
+def format_aircraft_list(rows: Sequence[Any]) -> str:
+    if not rows:
+        return "\nNo airplanes in radar.db yet."
+    return render_table(
+        AIRCRAFT_COLUMNS,
+        rows,
+        title=f"Airplanes in radar.db ({len(rows)})",
+    )
+
+
+def format_conflict_opened(aircraft_id: str, reason: str, conflict_id: Any) -> str:
+    return (
+        f"\nConflict {reason} opened for {aircraft_id} (id {conflict_id}).\n"
+        "`python -m src.radar.airplane run` sends it to tower every second until tower resolves it."
+    )
+
+
+def format_conflicts_list(conflicts: Sequence[Any]) -> str:
+    if not conflicts:
+        return "\nNo conflicts in radar.db yet."
+    return render_table(CONFLICT_COLUMNS, conflicts)
+
+
+def format_error(error: Any) -> str:
+    return f"\nError: {error}"
+
+
+def format_cancelled() -> str:
+    return "\nCancelled."

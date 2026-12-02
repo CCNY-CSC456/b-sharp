@@ -36,14 +36,21 @@ from typing import Any, Callable
 
 from src.radar.airplane.aircraft_repo import init_db, update_altitude, update_position
 from src.radar.airplane.cli_format import (
-    ColumnSpec,
-    FieldSpec,
-    format_cell,
-    render_fields,
-    render_table,
-    AIRCRAFT_COLUMNS,
-    CONFLICT_COLUMNS,
-    AIRCRAFT_INFO_FIELDS
+    format_aircraft_list,
+    format_altitude_set,
+    format_cancelled,
+    format_conflict_opened,
+    format_conflicts_list,
+    format_created,
+    format_departed,
+    format_error,
+    format_landed,
+    format_landing_requested,
+    format_parked,
+    format_position_set,
+    format_replies,
+    format_sent_info,
+    format_takeoff_requested,
 )
 from src.radar.airplane.conflicts import CONFLICT_REASONS, get_conflicts, open_conflict
 from src.radar.airplane.create_airplane import create_airplane
@@ -57,13 +64,17 @@ from src.radar.airplane.runway_requests import (
     request_takeoff,
     send_aircraft_info,
 )
-from src.tower.messaging.query_fetch import load_queries
+from src.radar.airplane.json_loader import (
+  is_json_or_file_token,
+  load_json_source,
+  extract_json_blob,
+  pick_value, add_common_flags,
+)
+from src.radar.query_loader.query_fetch import load_queries
 
-QUERIES = load_queries("queries.sql")
+QUERIES = load_queries("radar_queries.sql")
 STATUSES = ["Parked", "Departing", "Landing"]
 STATUS_MAP = {s.lower(): s for s in STATUSES}
-
-
 
 
 @dataclass(frozen=True)
@@ -124,94 +135,7 @@ def normalize_conflict_reason(value: str) -> str:
     )
 
 
-def _is_json_or_file_token(val: str | None) -> bool:
-    if val is None:
-        return False
-    s = val.strip()
-    return s.startswith("@") or s.startswith("{") or s.startswith("[")
-
-
-def load_json_source(
-    source: str,
-    label: str = "JSON",
-    array_keys: list[str] | None = None,
-) -> dict[str, Any]:
-    """Load a JSON object—or a JSON array mapped by positional order—from raw JSON or @file."""
-    raw = source.strip()
-    if raw.startswith("@"):
-        file_path = Path(raw[1:]).expanduser()
-        try:
-            text = file_path.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise ValueError(f"Could not read {label} file '{file_path}': {exc}") from exc
-    else:
-        text = raw
-
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Invalid {label}: {exc}") from exc
-
-    if isinstance(data, dict):
-        return data
-
-    if isinstance(data, list):
-        if not array_keys:
-            raise ValueError(f"{label} array is not supported for this command")
-        if len(data) > len(array_keys):
-            raise ValueError(
-                f"{label} array has {len(data)} items, expected at most {len(array_keys)} "
-                f"({', '.join(array_keys)})"
-            )
-        return dict(zip(array_keys, data))
-
-    raise ValueError(f"{label} must be a JSON object or array, got {type(data).__name__}")
-
-
-def _extract_json_blob(
-    pos_first: str | None,
-    json_flag: str | None,
-    array_keys: list[str] | None,
-) -> dict[str, Any]:
-    """Handle --json <raw | @file> or a raw JSON / @file.json passed as the primary positional arg."""
-    if json_flag is not None:
-        return load_json_source(json_flag, "--json", array_keys=array_keys)
-    if _is_json_or_file_token(pos_first):
-        assert pos_first is not None
-        return load_json_source(pos_first.strip(), "JSON argument", array_keys=array_keys)
-    return {}
-
-
-def pick_value(
-    flag_val: Any,
-    pos_val: Any,
-    json_data: dict[str, Any],
-    json_keys: list[str] | tuple[str, ...],
-    cast_fn: Callable[[Any], Any] = lambda x: x,
-    required: bool = True,
-) -> Any:
-    """Resolve a field using precedence: explicit flag > positional arg > JSON."""
-    if flag_val is not None:
-        return cast_fn(flag_val)
-    if pos_val is not None:
-        return cast_fn(pos_val)
-    for key in json_keys:
-        if key in json_data and json_data[key] is not None:
-            return cast_fn(json_data[key])
-    if required:
-        raise ValueError(
-            f"Missing required value (tried flags, positionals, and JSON keys: {', '.join(json_keys)})"
-        )
-    return None
-
-
-def _add_common_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--json",
-        dest="json_payload",
-        metavar="JSON_OR_@FILE",
-        help="Raw JSON string or @path/to/file.json supplying command fields",
-    )
+# NOTE the stuff that's in json_loader went here before
 
 
 def resolve_params(args: argparse.Namespace, spec: CommandSpec) -> dict[str, Any]:
@@ -219,9 +143,9 @@ def resolve_params(args: argparse.Namespace, spec: CommandSpec) -> dict[str, Any
     first_pos_val = (
         getattr(args, spec.primary_pos_attr, None) if spec.primary_pos_attr else None
     )
-    first_pos_is_json = _is_json_or_file_token(first_pos_val)
+    first_pos_is_json = is_json_or_file_token(first_pos_val)
     array_keys = [p.name for p in spec.params]
-    json_data = _extract_json_blob(
+    json_data = extract_json_blob(
         first_pos_val,
         getattr(args, "json_payload", None),
         array_keys,
@@ -250,58 +174,54 @@ def resolve_params(args: argparse.Namespace, spec: CommandSpec) -> dict[str, Any
 
 # --- Shared Parameter Specs ---
 
-def _numeric_param(
-    name: str,
-    flags: tuple[str, ...],
-    json_keys: tuple[str, ...],
-    metavar: str,
-    cast: Callable[[Any], Any] = float,
-) -> ParamSpec:
-    return ParamSpec(
-        name=name,
-        flags=flags,
-        json_keys=json_keys,
-        cast=cast,
-        pos_type=cast,
-        flag_type=cast,
-        pos_metavar=metavar,
-    )
-
-
 AIRCRAFT_ID_PARAM = ParamSpec(
     name="aircraft_id",
     flags=("--aircraft-id", "--id"),
     json_keys=("aircraft_id", "id"),
     cast=str,
+    pos_type=str,
+    flag_type=str,
     pos_metavar="AIRCRAFT_ID_OR_@JSON",
 )
 
-LATITUDE_PARAM = _numeric_param(
+LATITUDE_PARAM = ParamSpec(
     name="latitude",
     flags=("--latitude", "--lat"),
     json_keys=("latitude", "lat"),
-    metavar="LATITUDE",
+    cast=float,
+    pos_type=float,
+    flag_type=float,
+    pos_metavar="LATITUDE",
 )
 
-LONGITUDE_PARAM = _numeric_param(
+LONGITUDE_PARAM = ParamSpec(
     name="longitude",
     flags=("--longitude", "--lon", "--lng"),
     json_keys=("longitude", "lon", "lng"),
-    metavar="LONGITUDE",
+    cast=float,
+    pos_type=float,
+    flag_type=float,
+    pos_metavar="LONGITUDE",
 )
 
-ALTITUDE_CREATE_PARAM = _numeric_param(
+ALTITUDE_CREATE_PARAM = ParamSpec(
     name="altitude",
     flags=("--altitude", "--alt"),
     json_keys=("altitude", "alt"),
-    metavar="ALTITUDE",
+    cast=float,
+    pos_type=float,
+    flag_type=float,
+    pos_metavar="ALTITUDE",
 )
 
-ALTITUDE_SET_PARAM = _numeric_param(
+ALTITUDE_SET_PARAM = ParamSpec(
     name="altitude",
     flags=("--altitude", "--alt"),
     json_keys=("altitude", "alt", "new_altitude"),
-    metavar="ALTITUDE",
+    cast=float,
+    pos_type=float,
+    flag_type=float,
+    pos_metavar="ALTITUDE",
 )
 
 STATUS_PARAM = ParamSpec(
@@ -327,6 +247,17 @@ REASON_PARAM = ParamSpec(
 
 # --- Command Handlers ---
 
+def _single_id_action_handler(
+    action: Callable[[Any, str], Any],
+    formatter: Callable[[str], str],
+) -> Callable[[Any, dict[str, Any], argparse.Namespace], None]:
+    def _handler(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
+        aircraft_id = params["aircraft_id"]
+        action(conn, aircraft_id)
+        print(formatter(aircraft_id))
+
+    return _handler
+
 def _run_create(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
     create_airplane(
         conn,
@@ -336,66 +267,35 @@ def _run_create(conn, params: dict[str, Any], _args: argparse.Namespace) -> None
         params["altitude"],
         params["status"],
     )
-    print(f"\nCreated airplane {params['aircraft_id']} and sent it to tower.")
+    print(format_created(params["aircraft_id"]))
 
 
 def _run_set_altitude(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
     update_altitude(conn, params["aircraft_id"], params["altitude"])
     send_aircraft_info(conn, params["aircraft_id"])
-    print(
-        f"\nSet {params['aircraft_id']} altitude to {params['altitude']} feet "
-        "and sent the update to tower."
-    )
+    print(format_altitude_set(params["aircraft_id"], params["altitude"]))
 
 
 def _run_set_position(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
     update_position(conn, params["aircraft_id"], params["latitude"], params["longitude"])
     send_aircraft_info(conn, params["aircraft_id"])
-    print(
-        f"\nMoved {params['aircraft_id']} to ({params['latitude']}, {params['longitude']}) "
-        "and sent the update to tower."
-    )
+    print(format_position_set(params["aircraft_id"], params["latitude"], params["longitude"]))
 
 
 def _run_send_info(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
     aircraft_id = params["aircraft_id"]
     info = send_aircraft_info(conn, aircraft_id)
-    print(render_fields(f"Sent {aircraft_id} to tower:", AIRCRAFT_INFO_FIELDS, info))
-
-
-def _single_id_action_handler(
-    action: Callable[[Any, str], Any],
-    message_template: str,
-) -> Callable[[Any, dict[str, Any], argparse.Namespace], None]:
-    def _handler(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
-        aircraft_id = params["aircraft_id"]
-        action(conn, aircraft_id)
-        print(message_template.format(aircraft_id=aircraft_id))
-
-    return _handler
+    print(format_sent_info(aircraft_id, info))
 
 
 def _run_check_replies(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
     results = check_tower_replies(conn)
-    if not results:
-        print("No replies from tower about radar's planes.")
-        return
-    for line in results:
-        print(line)
+    print(format_replies(results))
 
 
 def _run_list(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
-    rows = conn.execute(QUERIES.RDR_B_06).fetchall()
-    if not rows:
-        print("\nNo airplanes in radar.db yet.")
-        return
-    print(
-        render_table(
-            AIRCRAFT_COLUMNS,
-            rows,
-            title=f"Airplanes in radar.db ({len(rows)})",
-        )
-    )
+    rows = conn.execute(QUERIES.select_all_aircraft).fetchall()
+    print(format_aircraft_list(rows))
 
 
 def _run_loop(conn, _params: dict[str, Any], args: argparse.Namespace) -> None:
@@ -405,18 +305,17 @@ def _run_loop(conn, _params: dict[str, Any], args: argparse.Namespace) -> None:
 def _run_report_conflict(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
     conflict = open_conflict(conn, params["aircraft_id"], params["reason"])
     print(
-        f"\nConflict {params['reason']} opened for {params['aircraft_id']} "
-        f"(id {conflict['conflict_id']})."
+        format_conflict_opened(
+            params["aircraft_id"],
+            params["reason"],
+            conflict["conflict_id"],
+        )
     )
-    print("`python -m src.radar.airplane run` sends it to tower every second until tower resolves it.")
 
 
 def _run_conflicts(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
     conflicts = get_conflicts(conn)
-    if not conflicts:
-        print("\nNo conflicts in radar.db yet.")
-        return
-    print(render_table(CONFLICT_COLUMNS, conflicts))
+    print(format_conflicts_list(conflicts))
 
 
 def _add_list_extra_args(sub: argparse.ArgumentParser) -> None:
@@ -469,41 +368,31 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         name="request-landing",
         help="Request a landing runway from tower",
         params=(AIRCRAFT_ID_PARAM,),
-        handler=_single_id_action_handler(
-            request_landing, "\nSent landing request for {aircraft_id} to tower."
-        ),
+        handler=_single_id_action_handler(request_landing, format_landing_requested),
     ),
     CommandSpec(
         name="request-takeoff",
         help="Request a takeoff runway from tower",
         params=(AIRCRAFT_ID_PARAM,),
-        handler=_single_id_action_handler(
-            request_takeoff, "\nSent takeoff request for {aircraft_id} to tower."
-        ),
+        handler=_single_id_action_handler(request_takeoff, format_takeoff_requested),
     ),
     CommandSpec(
         name="report-landed",
         help="Report to tower that an airplane has landed",
         params=(AIRCRAFT_ID_PARAM,),
-        handler=_single_id_action_handler(
-            report_landed, "\nTold tower {aircraft_id} has landed."
-        ),
+        handler=_single_id_action_handler(report_landed, format_landed),
     ),
     CommandSpec(
         name="report-departed",
         help="Report to tower that an airplane has departed",
         params=(AIRCRAFT_ID_PARAM,),
-        handler=_single_id_action_handler(
-            report_departed, "\nTold tower {aircraft_id} has departed."
-        ),
+        handler=_single_id_action_handler(report_departed, format_departed),
     ),
     CommandSpec(
         name="report-parked",
         help="Report to tower that a landed airplane has parked",
         params=(AIRCRAFT_ID_PARAM,),
-        handler=_single_id_action_handler(
-            report_parked, "\nTold tower {aircraft_id} has parked."
-        ),
+        handler=_single_id_action_handler(report_parked, format_parked),
     ),
     CommandSpec(
         name="check-replies",
@@ -534,6 +423,7 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
 
 _COMMAND_SPEC_BY_NAME: dict[str, CommandSpec] = {spec.name: spec for spec in COMMAND_SPECS}
 
+
 def _invoke_spec(conn, args: argparse.Namespace, spec: CommandSpec) -> None:
     params = resolve_params(args, spec)
     spec.handler(conn, params, args)
@@ -555,7 +445,7 @@ def build_parser() -> argparse.ArgumentParser:
     for spec in COMMAND_SPECS:
         sub = subparsers.add_parser(spec.name, help=spec.help)
         if spec.params:
-            _add_common_flags(sub)
+            add_common_flags(sub)
         for p in spec.params:
             pos_kwargs: dict[str, Any] = {
                 "nargs": "?",
@@ -585,10 +475,10 @@ def main(argv: list[str] | None = None) -> None:
     try:
         args.func(conn, args)
     except ValueError as error:
-        print(f"\nError: {error}")
+        print(format_error(error))
         sys.exit(1)
     except (KeyboardInterrupt, EOFError):
-        print("\nCancelled.")
+        print(format_cancelled())
         sys.exit(130)
     finally:
         conn.close()
