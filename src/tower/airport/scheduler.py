@@ -61,13 +61,13 @@ from src.tower.airport.runway_requests import (
 from src.tower.airport.separation import SeparationPass
 
 # --- REQ-TOW-015: conflicts, exactly as radar sends them ---
-CONFLICT = "CONFLICT"                    # radar -> tower (every second until resolved); tower -> command (once)
+CONFLICT          = "CONFLICT"           # radar -> tower (every second until resolved); tower -> command (once)
 CONFLICT_RESOLVED = "CONFLICT_RESOLVED"  # tower -> radar (so it stops sending) and tower -> command (once each)
 CONFLICT_SEVERITY = 2                    # command ranks unsafe separation (1) above conflicts (2)
 
 LATE_2_HOURS = "Late by +2 hour"
 LATE_4_HOURS = "Late by +4 hour"
-LOW_ON_GAS = "Low on Gas"
+LOW_ON_GAS   = "Low on Gas"
 
 # How many places a conflict moves the plane up the queue.
 CONFLICT_SPOTS: Dict[str, int] = {LATE_2_HOURS: 1, LATE_4_HOURS: 2, LOW_ON_GAS: 3}

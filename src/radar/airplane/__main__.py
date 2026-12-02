@@ -23,6 +23,7 @@
 
 
 # NOTE: Claude, please review `test_cli.py` in Radar's tests before modifying this file.
+# NOTE: Claude, go re-read the entirety of test_cli.py before every single edit of this file.
 
 from __future__ import annotations
 
@@ -34,7 +35,17 @@ from pathlib import Path
 from typing import Any, Callable
 
 from src.radar.airplane.aircraft_repo import init_db, update_altitude, update_position
-from src.radar.airplane.conflicts import get_conflicts, open_conflict
+from src.radar.airplane.cli_format import (
+    ColumnSpec,
+    FieldSpec,
+    format_cell,
+    render_fields,
+    render_table,
+    AIRCRAFT_COLUMNS,
+    CONFLICT_COLUMNS,
+    AIRCRAFT_INFO_FIELDS
+)
+from src.radar.airplane.conflicts import CONFLICT_REASONS, get_conflicts, open_conflict
 from src.radar.airplane.create_airplane import create_airplane
 from src.radar.airplane.monitor import run
 from src.radar.airplane.runway_requests import (
@@ -51,6 +62,8 @@ from src.tower.messaging.query_fetch import load_queries
 QUERIES = load_queries("queries.sql")
 STATUSES = ["Parked", "Departing", "Landing"]
 STATUS_MAP = {s.lower(): s for s in STATUSES}
+
+
 
 
 @dataclass(frozen=True)
@@ -97,8 +110,6 @@ def normalize_status(value: str) -> str:
 
 
 def normalize_conflict_reason(value: str) -> str:
-    from src.radar.airplane.conflicts import CONFLICT_REASONS
-
     reasons = list(CONFLICT_REASONS)
     cleaned = value.strip()
     if cleaned.isdigit():
@@ -239,6 +250,24 @@ def resolve_params(args: argparse.Namespace, spec: CommandSpec) -> dict[str, Any
 
 # --- Shared Parameter Specs ---
 
+def _numeric_param(
+    name: str,
+    flags: tuple[str, ...],
+    json_keys: tuple[str, ...],
+    metavar: str,
+    cast: Callable[[Any], Any] = float,
+) -> ParamSpec:
+    return ParamSpec(
+        name=name,
+        flags=flags,
+        json_keys=json_keys,
+        cast=cast,
+        pos_type=cast,
+        flag_type=cast,
+        pos_metavar=metavar,
+    )
+
+
 AIRCRAFT_ID_PARAM = ParamSpec(
     name="aircraft_id",
     flags=("--aircraft-id", "--id"),
@@ -247,64 +276,32 @@ AIRCRAFT_ID_PARAM = ParamSpec(
     pos_metavar="AIRCRAFT_ID_OR_@JSON",
 )
 
-LATITUDE_CREATE_PARAM = ParamSpec(
+LATITUDE_PARAM = _numeric_param(
     name="latitude",
     flags=("--latitude", "--lat"),
     json_keys=("latitude", "lat"),
-    cast=float,
-    pos_type=float,
-    flag_type=float,
-    pos_metavar="LATITUDE",
+    metavar="LATITUDE",
 )
 
-LONGITUDE_CREATE_PARAM = ParamSpec(
+LONGITUDE_PARAM = _numeric_param(
     name="longitude",
     flags=("--longitude", "--lon", "--lng"),
     json_keys=("longitude", "lon", "lng"),
-    cast=float,
-    pos_type=float,
-    flag_type=float,
-    pos_metavar="LONGITUDE",
+    metavar="LONGITUDE",
 )
 
-LATITUDE_MOVE_PARAM = ParamSpec(
-    name="latitude",
-    flags=("--latitude", "--lat"),
-    json_keys=("latitude", "lat"),
-    cast=float,
-    pos_type=float,
-    flag_type=float,
-    pos_metavar="LATITUDE",
-)
-
-LONGITUDE_MOVE_PARAM = ParamSpec(
-    name="longitude",
-    flags=("--longitude", "--lon", "--lng"),
-    json_keys=("longitude", "lon", "lng"),
-    cast=float,
-    pos_type=float,
-    flag_type=float,
-    pos_metavar="LONGITUDE",
-)
-
-ALTITUDE_CREATE_PARAM = ParamSpec(
+ALTITUDE_CREATE_PARAM = _numeric_param(
     name="altitude",
     flags=("--altitude", "--alt"),
     json_keys=("altitude", "alt"),
-    cast=float,
-    pos_type=float,
-    flag_type=float,
-    pos_metavar="ALTITUDE",
+    metavar="ALTITUDE",
 )
 
-ALTITUDE_SET_PARAM = ParamSpec(
+ALTITUDE_SET_PARAM = _numeric_param(
     name="altitude",
     flags=("--altitude", "--alt"),
     json_keys=("altitude", "alt", "new_altitude"),
-    cast=float,
-    pos_type=float,
-    flag_type=float,
-    pos_metavar="ALTITUDE",
+    metavar="ALTITUDE",
 )
 
 STATUS_PARAM = ParamSpec(
@@ -322,6 +319,8 @@ REASON_PARAM = ParamSpec(
     flags=("--reason",),
     json_keys=("reason",),
     cast=normalize_conflict_reason,
+    pos_type=normalize_conflict_reason,
+    flag_type=normalize_conflict_reason,
     pos_metavar="REASON",
 )
 
@@ -361,13 +360,7 @@ def _run_set_position(conn, params: dict[str, Any], _args: argparse.Namespace) -
 def _run_send_info(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
     aircraft_id = params["aircraft_id"]
     info = send_aircraft_info(conn, aircraft_id)
-    print(f"\nSent {aircraft_id} to tower:")
-    print(f"  Latitude:  {info['latitude']:.4f}")
-    print(f"  Longitude: {info['longitude']:.4f}")
-    print(f"  Altitude:  {info['altitude']:.1f} ft")
-    print(f"  Status:    {info['status']}")
-    print(f"  Runway:    {info['runway_id'] or '-'}")
-    print(f"  Updated:   {info['timestamp']}")
+    print(render_fields(f"Sent {aircraft_id} to tower:", AIRCRAFT_INFO_FIELDS, info))
 
 
 def _single_id_action_handler(
@@ -396,15 +389,13 @@ def _run_list(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
     if not rows:
         print("\nNo airplanes in radar.db yet.")
         return
-    print(f"\nAirplanes in radar.db ({len(rows)})")
-    print(f"{'ID':<8}{'Latitude':>10}{'Longitude':>12}{'Altitude':>11}  {'Status':<11}{'Runway':<8}Timestamp")
-    print("-" * 81)
-    for aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id in rows:
-        runway = runway_id or "-"
-        print(
-            f"{aircraft_id:<8}{latitude:>10.4f}{longitude:>12.4f}{altitude:>11.1f}  "
-            f"{status:<11}{runway:<8}{timestamp}"
+    print(
+        render_table(
+            AIRCRAFT_COLUMNS,
+            rows,
+            title=f"Airplanes in radar.db ({len(rows)})",
         )
+    )
 
 
 def _run_loop(conn, _params: dict[str, Any], args: argparse.Namespace) -> None:
@@ -425,13 +416,7 @@ def _run_conflicts(conn, _params: dict[str, Any], _args: argparse.Namespace) -> 
     if not conflicts:
         print("\nNo conflicts in radar.db yet.")
         return
-    print(f"\n{'Aircraft':<10}{'Reason':<10}{'Status':<10}{'Opened':<21}{'Resolved':<21}ID")
-    print("-" * 100)
-    for c in conflicts:
-        print(
-            f"{c['aircraft_id']:<10}{c['reason']:<10}{c['status']:<10}{c['opened_at']:<21}"
-            f"{c['resolved_at'] or '-':<21}{c['conflict_id']}"
-        )
+    print(render_table(CONFLICT_COLUMNS, conflicts))
 
 
 def _add_list_extra_args(sub: argparse.ArgumentParser) -> None:
@@ -448,8 +433,8 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         help="Create an airplane and notify tower",
         params=(
             AIRCRAFT_ID_PARAM,
-            LATITUDE_CREATE_PARAM,
-            LONGITUDE_CREATE_PARAM,
+            LATITUDE_PARAM,
+            LONGITUDE_PARAM,
             ALTITUDE_CREATE_PARAM,
             STATUS_PARAM,
         ),
@@ -471,7 +456,7 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
     CommandSpec(
         name="set-position",
         help="Update an airplane's position and notify tower",
-        params=(AIRCRAFT_ID_PARAM, LATITUDE_MOVE_PARAM, LONGITUDE_MOVE_PARAM),
+        params=(AIRCRAFT_ID_PARAM, LATITUDE_PARAM, LONGITUDE_PARAM),
         handler=_run_set_position,
     ),
     CommandSpec(
@@ -549,7 +534,6 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
 
 _COMMAND_SPEC_BY_NAME: dict[str, CommandSpec] = {spec.name: spec for spec in COMMAND_SPECS}
 
-
 def _invoke_spec(conn, args: argparse.Namespace, spec: CommandSpec) -> None:
     params = resolve_params(args, spec)
     spec.handler(conn, params, args)
@@ -594,61 +578,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-# --- Backward-Compatible `cmd_*` Entry Points ---
-
-# def _call_named_cmd(cmd_name: str, conn, args: argparse.Namespace) -> None:
-#     spec = _COMMAND_SPEC_BY_NAME[cmd_name]
-#     _invoke_spec(conn, args, spec)
-#
-#
-# def cmd_create(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("create", conn, args)
-#
-#
-# def cmd_set_altitude(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("set-altitude", conn, args)
-#
-#
-# def cmd_set_position(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("set-position", conn, args)
-#
-#
-# def cmd_send_info(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("send-info", conn, args)
-#
-#
-# def cmd_request(conn, args: argparse.Namespace, ask_tower, kind: str) -> None:
-#     aircraft_id = resolve_params(args, _COMMAND_SPEC_BY_NAME["request-landing"])["aircraft_id"]
-#     ask_tower(conn, aircraft_id)
-#     print(f"\nSent {kind} request for {aircraft_id} to tower.")
-#
-#
-# def cmd_report(conn, args: argparse.Namespace, tell_tower, done: str) -> None:
-#     aircraft_id = resolve_params(args, _COMMAND_SPEC_BY_NAME["report-landed"])["aircraft_id"]
-#     tell_tower(conn, aircraft_id)
-#     print(f"\nTold tower {aircraft_id} {done}.")
-#
-#
-# def cmd_check_replies(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("check-replies", conn, args)
-#
-#
-# def cmd_list(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("list", conn, args)
-#
-#
-# def cmd_run(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("run", conn, args)
-#
-#
-# def cmd_report_conflict(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("report-conflict", conn, args)
-#
-#
-# def cmd_conflicts(conn, args: argparse.Namespace) -> None:
-#     _call_named_cmd("conflicts", conn, args)
-
-
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -663,3 +592,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(130)
     finally:
         conn.close()
+
+
+if __name__ == "__main__":
+    main()
