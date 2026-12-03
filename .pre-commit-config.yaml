@@ -4,7 +4,7 @@ repos:
     hooks:
       - id: check-inline-sql
         name: Check for inline SQL strings in Python files
-        entry: python -m scripts.hygiene_compliance.check_inline_sql
+        entry: python scripts/hygiene_compliance/check_inline_sql.
         language: system
         types: [python]
         exclude: "(^|/)tests/|_sql_hoist_"
