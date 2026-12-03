@@ -2,8 +2,6 @@ name: Inline SQL Check
 
 on:
   push:
-    branches-ignore:
-      - main
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -34,4 +32,4 @@ jobs:
             exit 0
           fi
 
-          python -m scripts.hygiene_compliance.check_inline_sql $CHANGED_PY
+          python -m scripts.hygiene_compliance.check_inline_sql.py $CHANGED_PY
