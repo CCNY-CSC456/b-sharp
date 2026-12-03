@@ -32,4 +32,4 @@ jobs:
             exit 0
           fi
 
-          python -m scripts.hygiene_compliance.check_inline_sql.py $CHANGED_PY
+          python scripts/hygiene_compliance/check_inline_sql.py $CHANGED_PY
