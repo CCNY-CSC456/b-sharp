@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--exclude-dir",
         action="append",
-        default=["tests", "migrations", "__pycache__"],
+        default=["scripts", "tests", "migrations", "__pycache__"],
         help="Directory name to exclude (repeatable).",
     )
     args = parser.parse_args(argv)
