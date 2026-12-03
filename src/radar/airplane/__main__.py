@@ -35,6 +35,19 @@ from pathlib import Path
 from typing import Any, Callable
 
 from src.radar.airplane.aircraft_repo import init_db, update_altitude, update_position
+
+from src.radar.airplane.conflicts import CONFLICT_REASONS, get_conflicts, open_conflict
+from src.radar.airplane.create_airplane import create_airplane
+from src.radar.airplane.monitor import run
+from src.radar.airplane.runway_requests import (
+    check_tower_replies,
+    report_departed,
+    report_landed,
+    report_parked,
+    request_landing,
+    request_takeoff,
+    send_aircraft_info,
+)
 from src.radar.airplane.cli_format import (
     format_aircraft_list,
     format_altitude_set,
@@ -51,18 +64,6 @@ from src.radar.airplane.cli_format import (
     format_replies,
     format_sent_info,
     format_takeoff_requested,
-)
-from src.radar.airplane.conflicts import CONFLICT_REASONS, get_conflicts, open_conflict
-from src.radar.airplane.create_airplane import create_airplane
-from src.radar.airplane.monitor import run
-from src.radar.airplane.runway_requests import (
-    check_tower_replies,
-    report_departed,
-    report_landed,
-    report_parked,
-    request_landing,
-    request_takeoff,
-    send_aircraft_info,
 )
 from src.radar.airplane.json_loader import (
   is_json_or_file_token,

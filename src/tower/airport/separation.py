@@ -18,35 +18,32 @@ from src.tower.airport.airport_repo import (
     set_separation_move_to, now,
 )
 from src.tower.airport.runway_requests import (
-    DEPARTED, LANDED, PARKED, REQUEST_LANDING, REQUEST_TAKEOFF,
     read_json, read_position, read_tower_inbox, send_to_command, send_to_radar,
 )
 
-# Two airborne planes are too close when they are closer than ALL THREE of these.
-SEPARATION_DEGREES = 0.10   # latitude and longitude (0.10 degrees of latitude is about 11 km)
-SEPARATION_FEET    = 1000   # altitude, in feet (what radar sends)
+from src.tower.module.constants import (
+  # runway_requests
+  DEPARTED, LANDED, PARKED, REQUEST_LANDING, REQUEST_TAKEOFF,
 
-# Where a plane is sent: this far from the plane that stays, just past SEPARATION_DEGREES.
-# If nothing is clear at that distance, tower tries twice as far.
-MOVE_DEGREES = 0.11
-MOVE_RINGS   = (MOVE_DEGREES, 2 * MOVE_DEGREES)
-DECIMALS     = 4            # coordinates sent to radar are rounded to this (about 11 m)
+  SEPARATION_DEGREES,
+  SEPARATION_FEET,
 
-# The 8 spots around the plane that stays, tried in this order when two are equally close.
-DIRECTIONS = (("N", 1, 0), ("NE", 1, 1), ("E", 0, 1), ("SE", -1, 1),
-              ("S", -1, 0), ("SW", -1, -1), ("W", 0, -1), ("NW", 1, -1))
+  MOVE_DEGREES,
+  MOVE_RINGS,
+  DECIMALS,
 
-# Messages (see REQ-TOW-013 for their exact fields).
-UNSAFE_SEPARATION          = "UNSAFE_SEPARATION"           # tower -> radar and tower -> command
-UNSAFE_SEPARATION_RESOLVED = "UNSAFE_SEPARATION_RESOLVED"  # radar -> tower and tower -> command
-SEVERITY = 1                                               # command ranks unsafe separation first
+  DIRECTIONS,
 
-# The status column of the separations table.
-WAITING, OPEN, RESOLVED, CANCELLED = "WAITING", "OPEN", "RESOLVED", "CANCELLED"
-UNFINISHED = (WAITING, OPEN)
+  UNSAFE_SEPARATION,
+  UNSAFE_SEPARATION_RESOLVED,
+  SEVERITY,
 
-PARKED_STATUS = "Parked"    # radar's status for a parked plane
 
+  WAITING, OPEN, RESOLVED, CANCELLED,
+  UNFINISHED,
+
+  PARKED_STATUS,
+)
 
 # --- the rules (no database, so they are easy to test) ---
 

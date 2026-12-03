@@ -38,6 +38,16 @@ from src.tower.airport.airport_repo import (
     set_assignment_status,
 )
 from src.tower.airport.runway_requests import (
+    forward_positions,
+    newest_per_plane,
+    read_json,
+    read_request,
+    read_tower_inbox,
+    refusal_reply,
+    send_to_command,
+    send_to_radar,
+)
+from src.tower.module.constants import (
     DEPARTED,
     FREED,
     LANDED,
@@ -49,32 +59,25 @@ from src.tower.airport.runway_requests import (
     REQUEST_TAKEOFF,
     RUNWAY_ASSIGNED,
     TAKEOFF_ASSIGNED,
-    forward_positions,
-    newest_per_plane,
-    read_json,
-    read_request,
-    read_tower_inbox,
-    refusal_reply,
-    send_to_command,
-    send_to_radar,
-)
-from src.tower.airport.separation import SeparationPass
 
 # --- REQ-TOW-015: conflicts, exactly as radar sends them ---
-CONFLICT          = "CONFLICT"           # radar -> tower (every second until resolved); tower -> command (once)
-CONFLICT_RESOLVED = "CONFLICT_RESOLVED"  # tower -> radar (so it stops sending) and tower -> command (once each)
-CONFLICT_SEVERITY = 2                    # command ranks unsafe separation (1) above conflicts (2)
+    CONFLICT,
+    CONFLICT_RESOLVED,
+    CONFLICT_SEVERITY,
 
-LATE_2_HOURS = "Late by +2 hour"
-LATE_4_HOURS = "Late by +4 hour"
-LOW_ON_GAS   = "Low on Gas"
+    LATE_2_HOURS,
+    LATE_4_HOURS,
+    LOW_ON_GAS,
 
-# How many places a conflict moves the plane up the queue.
-CONFLICT_SPOTS: Dict[str, int] = {LATE_2_HOURS: 1, LATE_4_HOURS: 2, LOW_ON_GAS: 3}
-# Being late doesn't add up: "Late by +4 hour" after "Late by +2 hour" only moves the plane 1 more place (2 in total).
-LATE_REASONS = (LATE_2_HOURS, LATE_4_HOURS)
+    LATE_REASONS,
 
-PENDING, RESOLVED = "PENDING", "RESOLVED"
+    PENDING, RESOLVED,
+
+    CONFLICT_SPOTS
+)
+
+from src.tower.airport.separation import SeparationPass
+
 
 
 @dataclass

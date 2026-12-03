@@ -172,43 +172,17 @@ VALUES (?, ?, ?, ?, ?, 'PENDING', ?);
 UPDATE conflicts SET status = 'RESOLVED', resolved_at = ?
 WHERE airport_id = ? AND conflict_id = ? AND status = 'PENDING';
 
+
+--- NOTE: somehow snuck into __main__ again
+
+-- name: show_runways
+SELECT runway_id, status, aircraft_id, timestamp FROM runways WHERE airport_id = ? ORDER BY runway_id;
+
 ----|                                 [END]                                 |-->
 
+-- name: testing_query_scheduler_check
+SELECT status FROM runway_assignments WHERE aircraft_id = 'A1';
 
--- -- NOTE: from radar at large
--- ----|                                 [ORD]                                 |-->
---
--- -- NOTE: AirplaneAircraftrepoStrings
---
--- -- NOTE: the RDR_A_00 query is really a schema, eventually goes in radar/schemas
---
--- -- name: RDR_A_00
--- CREATE TABLE IF NOT EXISTS aircraft (aircraft_id TEXT PRIMARY KEY, latitude REAL, longitude REAL, altitude REAL, status TEXT CHECK(status IN ('Parked','Departing','Landing')), timestamp TEXT, runway_id TEXT);
---
--- -- name: RDR_A_01
--- INSERT INTO aircraft (aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id) VALUES (?, ?, ?, ?, ?, ?, ?);
---
--- -- name: RDR_A_02
--- SELECT aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id FROM aircraft WHERE aircraft_id = ?;
---
--- -- name: RDR_A_03
--- UPDATE aircraft SET runway_id = ?, timestamp = ? WHERE aircraft_id = ?;
---
--- -- name: RDR_A_04
--- DELETE FROM aircraft WHERE aircraft_id = ?;
---
--- -- name: RDR_A_05
--- UPDATE aircraft SET altitude = ?, timestamp = ? WHERE aircraft_id = ?;
---
---
---
--- -- NOTE: AirplanemainStrings
---
--- -- name: RDR_B_06
--- SELECT aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id FROM aircraft;
---
---
--- ----|                                 [END]                                 |-->
 
 
 -- NOTE: from command at large

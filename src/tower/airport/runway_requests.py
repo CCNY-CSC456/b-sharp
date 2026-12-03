@@ -8,35 +8,36 @@ from src.tower.airport.airport_repo import (
     set_assignment_status,
 )
 
-REQUEST_LANDING = "REQUEST_LANDING"
-REQUEST_TAKEOFF = "REQUEST_TAKEOFF"
-LANDED          = "LANDED"
-DEPARTED        = "DEPARTED"
-PARKED          = "PARKED"           # radar -> tower: the plane has parked, so it's off its runway
-RUNWAY_ASSIGNED = "RUNWAY_ASSIGNED"
-NO_RUNWAY       = "NO_RUNWAY"
-REQUEST_REFUSED = "REQUEST_REFUSED"  # tower -> radar: the request doesn't fit the plane's phase (REQ-TOW-011)
-FREED           = "FREED"
 
-# REQ-TOW-009: plane positions, radar -> tower -> command.
-AIRCRAFT_INFO     = "AIRCRAFT_INFO"      # radar -> tower (radar's create message is the same data, with no type)
-AIRCRAFT_POSITION = "AIRCRAFT_POSITION"  # tower -> command: a plane's latest position
-AIRCRAFT_REMOVED  = "AIRCRAFT_REMOVED"   # tower -> command: the plane departed (its runway is already freed)
-AIRCRAFT_PARKED   = "AIRCRAFT_PARKED"    # tower -> command: the plane parked (its runway is already freed)
-AIRCRAFT_LANDED   = "AIRCRAFT_LANDED"    # tower -> command: the plane landed (still on its runway)
-POSITION_FIELDS   = ("aircraft_id", "latitude", "longitude", "altitude", "status", "timestamp")
+from src.tower.module.constants import (
+  REQUEST_LANDING ,
+  REQUEST_TAKEOFF ,
+  LANDED          ,
+  DEPARTED        ,
+  PARKED          ,
+  RUNWAY_ASSIGNED ,
+  NO_RUNWAY       ,
+  REQUEST_REFUSED ,
+  FREED           ,
 
-# Radar's lifecycle events and what tower tells command, once tower has handled them.
-FORWARDED_EVENTS  = {LANDED: AIRCRAFT_LANDED, PARKED: AIRCRAFT_PARKED, DEPARTED: AIRCRAFT_REMOVED}
+  AIRCRAFT_INFO     ,
+  AIRCRAFT_POSITION ,
+  AIRCRAFT_REMOVED  ,
+  AIRCRAFT_PARKED   ,
+  AIRCRAFT_LANDED   ,
+  POSITION_FIELDS   ,
 
-# The phase stored in runway_assignments (command shows it on the runway).
-LANDING_ASSIGNED  = "LANDING_ASSIGNED"
-LANDED_PHASE      = "LANDED"
-TAKEOFF_ASSIGNED  = "TAKEOFF_ASSIGNED"
 
-# Runway messages: only each plane's newest one is answered (see newest_per_plane).
-# Position updates are NOT in here, so an update can never hide a runway request that's waiting.
-RADAR_MESSAGES = (REQUEST_LANDING, REQUEST_TAKEOFF, LANDED, PARKED, DEPARTED)
+  FORWARDED_EVENTS  ,
+
+
+  LANDING_ASSIGNED  ,
+  LANDED_PHASE      ,
+  TAKEOFF_ASSIGNED  ,
+
+  RADAR_MESSAGES ,
+)
+
 
 
 def read_tower_inbox():

@@ -8,8 +8,9 @@
 import sqlite3
 import sys
 
-from src.tower.airport.airport_repo import create_airport, create_tables
-from src.tower.airport.runway_requests import (
+from src.tower.module.constants import (
+
+    # airport_repo
     AIRCRAFT_LANDED,
     AIRCRAFT_PARKED,
     AIRCRAFT_REMOVED,
@@ -18,19 +19,30 @@ from src.tower.airport.runway_requests import (
     PARKED,
     REQUEST_REFUSED,
     REQUEST_TAKEOFF,
-)
-from src.tower.airport.runway_status import send_runway_status
-from src.tower.airport.scheduler import CONFLICT_RESOLVED, TowerScheduler
-from src.tower.airport.separation import CANCELLED, OPEN, RESOLVED
 
-# The airport tower runs. Same ID and numbers as Command's dashboard (src/command/airport.py).
-AIRPORT_ID = "DEMO-001"
+    # scheduler
+    CONFLICT_RESOLVED,
+
+    # separation
+    CANCELLED, OPEN, RESOLVED,
+
+    # this file
+    AIRPORT_ID, HARD_CODED_TOWER_DB,
+)
+
+
+from src.tower.airport.airport_repo  import create_airport, create_tables
+from src.tower.airport.runway_status import send_runway_status
+from src.tower.airport.scheduler     import TowerScheduler
+from src.tower.messaging.query_fetch import load_queries
+
+QUERIES     = load_queries("queries.sql")
 
 
 def open_airport():
     """Open tower.db, creating the airport and its runways the first time."""
-    conn = sqlite3.connect("tower.db")
-    create_tables(conn)
+    conn = sqlite3.connect(HARD_CODED_TOWER_DB)
+    create_tables(conn) # v this all should be a default argument, maybe in JSON for loading, not hard coded
     create_airport(conn, AIRPORT_ID, 21000, 40.6413, -73.7781)  # returns False if it already exists
     return conn
 
