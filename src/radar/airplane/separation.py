@@ -17,7 +17,7 @@ from src.radar.airplane.aircraft_repo import (
 from src.radar.airplane.runway_requests import send_aircraft_info, send_as_tower, send_to_tower
 from src.radar.airplane.tower_inbox import as_coordinate, from_tower, is_int
 
-UNSAFE_SEPARATION = "UNSAFE_SEPARATION"                    # tower -> radar
+UNSAFE_SEPARATION          = "UNSAFE_SEPARATION"           # tower -> radar
 UNSAFE_SEPARATION_RESOLVED = "UNSAFE_SEPARATION_RESOLVED"  # radar -> tower
 
 
@@ -51,12 +51,3 @@ def handle_unsafe_separation(conn, inbox, send=send_to_tower, clock=now):
         results.append(f"{aircraft_id}: moved to ({latitude}, {longitude}) for unsafe separation {separation_id}")
     return results
 
-
-def fake_unsafe_separation(aircraft_id, latitude, longitude, send=send_as_tower, clock=now):
-    """TESTING ONLY: send radar an UNSAFE_SEPARATION as if tower sent it. Returns the message, as a dict."""
-    stamp = clock()
-    message = {"type": UNSAFE_SEPARATION, "separation_id": int(stamp.timestamp()), "aircraft_id": aircraft_id,
-               "other_aircraft_id": None, "move_to_latitude": latitude, "move_to_longitude": longitude,
-               "timestamp": stamp.strftime(TIME_FORMAT)}
-    send(json.dumps(message))
-    return message

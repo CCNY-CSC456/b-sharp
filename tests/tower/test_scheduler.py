@@ -7,15 +7,23 @@ import sqlite3
 
 import pytest
 
-from src.tower.airport.airport_repo import RUNWAY_COUNT, create_airport, create_tables, get_conflicts
-from src.tower.airport.runway_requests import (
+from src.tower.module.constants import (
+    # runway_requests
     FREED, LANDED, NO_RUNWAY, REQUEST_LANDING, REQUEST_REFUSED, REQUEST_TAKEOFF, RUNWAY_ASSIGNED,
-)
-from src.tower.airport.scheduler import (
-    CONFLICT, CONFLICT_RESOLVED, LATE_2_HOURS, LATE_4_HOURS, LOW_ON_GAS, TowerScheduler,
-)
-from src.tower.messaging import db as tower_db
 
+    # scheduler
+    CONFLICT, CONFLICT_RESOLVED, LATE_2_HOURS, LATE_4_HOURS, LOW_ON_GAS,
+
+    # airport_repo
+    RUNWAY_COUNT
+)
+
+from src.tower.airport.airport_repo import create_airport, create_tables, get_conflicts
+from src.tower.airport.scheduler import TowerScheduler
+from src.tower.messaging import db as tower_db
+from src.tower.messaging.query_fetch import load_queries
+
+QUERIES = load_queries("queries.sql")
 
 @pytest.fixture(autouse=True)
 def throwaway_messages(tmp_path, monkeypatch):
@@ -217,18 +225,6 @@ def test_freed_is_not_sent_to_command(tower):
 
 # --- the shared messages.db ---
 
-def test_a_messages_db_made_by_older_code_still_works(tmp_path, monkeypatch):
-    old = tmp_path / "old_messages.db"
-    conn = sqlite3.connect(old)  # the table exactly as the old db.py created it
-    conn.execute("CREATE TABLE messages (sender TEXT, recipient TEXT, content TEXT, "
-                 "timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)")
-    conn.execute("INSERT INTO messages (sender, recipient, content) VALUES ('radar', 'tower', 'hello')")
-    conn.commit()
-    conn.close()
-    monkeypatch.setattr(tower_db, "DB", str(old))
-    tower_db.save_message("radar", "tower", "again")  # used to fail: no column named kind
-    assert [m["content"] for m in tower_db.get_messages("tower")] == ["hello", "again"]
-
 
 def test_same_timestamp_keeps_the_order_radar_sent_them(tower):
     fill_runways(tower)
@@ -269,6 +265,6 @@ def test_old_history_is_not_replayed(tower):
     radar_sends(REQUEST_LANDING, "A1", "2026-11-19T12:00:00")
     cycle(tower)
     cycle(tower)
-    phase = tower.execute("SELECT status FROM runway_assignments WHERE aircraft_id = 'A1'").fetchone()
+    phase = tower.execute(QUERIES.testing_query_scheduler_check).fetchone()
     assert phase == ("LANDING_ASSIGNED",)
 

@@ -22,11 +22,14 @@ from pathlib import Path
 from datetime import datetime
 import json
 
+from src.tower.module.constants import (
+  TIME_FORMAT,
+  RUNWAY_COUNT,
+  AVAILABLE,
+  VALID_TRANSITIONS,
+)
+
 from src.tower.messaging.query_fetch import load_queries, load_schema
-
-TIME_FORMAT  = "%Y-%m-%dT%H:%M:%S"
-RUNWAY_COUNT = 10
-
 
 QUERIES     = load_queries("queries.sql")
 INIT_SCHEMA = load_schema("schema.sql")
@@ -51,7 +54,7 @@ def create_airport(conn, airport_id, perimeter, latitude, longitude):
             timestamp = now()
             conn.executemany(
                 QUERIES.insert_runway,
-                [(airport_id, runway_id, "Available", timestamp) for runway_id in range(1, RUNWAY_COUNT + 1)]
+                [(airport_id, runway_id, AVAILABLE, timestamp) for runway_id in range(1, RUNWAY_COUNT + 1)]
             )
     except sqlite3.Error:
         return False
@@ -64,21 +67,6 @@ def is_processed(conn, msg_key):
 def mark_processed(conn, msg_key):
     with conn:
         conn.execute(QUERIES.mark_message_processed, (msg_key,))
-
-
-
-# Allowed changes to a runway assignment's phase (REQ-TOW-011). None = the plane holds no runway yet.
-# PARKED and DEPARTED aren't phases: they free the runway, which deletes the assignment.
-VALID_TRANSITIONS = {
-    (None, "LANDING_ASSIGNED"),               # first landing clearance
-    (None, "TAKEOFF_ASSIGNED"),               # first takeoff clearance (plane starts on the ground)
-    ("LANDING_ASSIGNED", "LANDING_ASSIGNED"), # landing clearance asked for again
-    ("LANDING_ASSIGNED", "LANDED"),           # plane touches down
-    ("LANDED", "LANDED"),                     # landing reported again
-    ("LANDED", "TAKEOFF_ASSIGNED"),           # plane asks to take off after landing
-    ("TAKEOFF_ASSIGNED", "TAKEOFF_ASSIGNED"), # takeoff clearance asked for again
-}
-# Not sure that's right but will have to check hence ugly comment out
 
 
 class InvalidRunwayTransition(ValueError):

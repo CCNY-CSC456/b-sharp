@@ -1,3 +1,6 @@
+
+<!-- pretty sure this is hella outdated -->
+
 # Messaging (REQ-TOW-005)
 
 A barebones service that lets radar, tower, and command send messages to each other.

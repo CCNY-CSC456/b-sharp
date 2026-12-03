@@ -118,12 +118,3 @@ def apply_conflict_resolutions(conn, inbox, send=send_to_tower, clock=now):
         results.append(f"{aircraft_id}: conflict {code} resolved by tower{where}")
     return results
 
-
-def fake_conflict_resolved(conflict, send=send_as_tower, clock=now):
-    """TESTING ONLY: send radar a CONFLICT_RESOLVED as if tower sent it. Returns it as a dict."""
-    stamp = clock()
-    reply = {"type": CONFLICT_RESOLVED, "conflict_id": int(stamp.timestamp()), "aircraft_id": conflict["aircraft_id"],
-             "reason": REASON_TEXT[conflict["reason"]], "queue_position": None,
-             "timestamp": stamp.strftime(TIME_FORMAT)}
-    send(json.dumps(reply))
-    return reply
