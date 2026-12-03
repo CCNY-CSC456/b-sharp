@@ -1,0 +1,35 @@
+name: Inline SQL Check
+
+on:
+  push:
+  pull_request:
+
+
+jobs:
+  check-inline-sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check changed Python files for inline SQL
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED_PY=$(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" -- '*.py')
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED_PY=$(git diff --name-only --diff-filter=ACMR HEAD~1 HEAD -- '*.py')
+          else
+            CHANGED_PY=$(git diff-tree --no-commit-id --name-only -r --diff-filter=ACMR HEAD -- '*.py')
+          fi
+
+          if [ -z "$CHANGED_PY" ]; then
+            echo "No Python files changed."
+            exit 0
+          fi
+
+          python scripts/hygiene_compliance/check_inline_sql.py $CHANGED_PY
