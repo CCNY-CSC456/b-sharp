@@ -79,13 +79,13 @@ def SHITTY_PLANE_MACRO(aircraft_id):
 
 ##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
-def _open_seeded_db(db_path: Path, *planes: AircraftTelemetry):
-  conn = init_db(str(db_path))
-  try:
-    for plane in planes:
-      create_aircraft(conn, plane)
-  finally:
-    conn.close()
+# def _open_seeded_db(db_path: Path, *planes: AircraftTelemetry):
+#   conn = init_db(str(db_path))
+#   try:
+#     for plane in planes:
+#       create_aircraft(conn, plane)
+#   finally:
+#     conn.close()
 
 ##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
