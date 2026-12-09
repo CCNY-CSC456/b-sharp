@@ -1,3 +1,4 @@
+# REQ-TOW-016 (calculate_bounds is what landing_zone builds on)
 import math
 import pytest
 import unittest
@@ -8,7 +9,6 @@ from src.tower.airport.coordinates import calculate_bounds, project_vector_outwa
 
 # --- Native Pytest Invariant Tests ---
 
-@pytest.mark.skip(reason="stashed till this code is actually used")
 @pytest.mark.parametrize("perimeter", [500.0, 2000.0, 10000.0, 50000.0])
 @pytest.mark.parametrize("lat", [-75.0, 0.0, 75.0])
 @pytest.mark.parametrize("lon", [-150.0, 0.0, 150.0])

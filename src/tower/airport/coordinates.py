@@ -1,5 +1,8 @@
+# REQ-TOW-016 (landing_zone, in_bounds)
 
 import math
+
+from src.tower.module.constants import APPROACH_MARGIN_M
 
 
 # --- Production code stubs (What you start with in Red) ---
@@ -40,3 +43,19 @@ def project_vector_outward(center_lat: float, center_lon: float, target_lat: flo
       deg_per_meter = 1.0 / MAGIC_CONVERSION_CONSTANT
       scale = (magnitude + (distance_delta_m * deg_per_meter)) / magnitude
       return center_lat + (lat_diff * scale), center_lon + (lon_diff * scale)
+
+
+def landing_zone(perimeter: float, center_lat: float, center_lon: float,
+                 approach_m: float = APPROACH_MARGIN_M) -> dict:
+  """Where a plane may be to get a landing runway: the airport's box widened by approach_m on every side.
+
+  calculate_bounds puts each side perimeter / 8 metres from the center, so adding 8 * approach_m to the
+  perimeter moves every side approach_m further out. (Doesn't wrap at +/-180 longitude.)
+  """
+  return calculate_bounds(perimeter + 8.0 * approach_m, center_lat, center_lon)
+
+
+def in_bounds(bounds: dict, latitude: float, longitude: float) -> bool:
+  """True if the point is inside the box or on its edge."""
+  return (bounds["lat_min"] <= latitude <= bounds["lat_max"]
+          and bounds["lon_min"] <= longitude <= bounds["lon_max"])

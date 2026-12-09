@@ -7,6 +7,9 @@ SELECT name FROM sqlite_master WHERE type='table';
 -- name: insert_airport
 INSERT INTO airport VALUES (?, ?, ?, ?);
 
+-- name: get_airport
+SELECT airport_id, perimeter, latitude, longitude FROM airport WHERE airport_id = ?;
+
 -- name: insert_runway
 INSERT INTO runways (airport_id, runway_id, status, timestamp) VALUES (?, ?, ?, ?);
 

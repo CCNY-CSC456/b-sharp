@@ -1,4 +1,4 @@
-# REQ-TOW-006, REQ-TOW-007, REQ-TOW-009, REQ-TOW-010, REQ-TOW-011, REQ-TOW-012, REQ-TOW-013, REQ-TOW-014, REQ-TOW-015
+# REQ-TOW-006, REQ-TOW-007, REQ-TOW-009, REQ-TOW-010, REQ-TOW-011, REQ-TOW-012, REQ-TOW-013, REQ-TOW-014, REQ-TOW-015, REQ-TOW-016
 # airport_repo.py — the ONLY tower file that talks to the airport database.
 # It creates the tables, adds an airport, assigns / frees runways, and remembers which messages it handled.
 # The SQL itself lives in src/tower/sql/ (schema.sql for the tables, queries.sql for every query by name).
@@ -59,6 +59,13 @@ def create_airport(conn, airport_id, perimeter, latitude, longitude):
     except sqlite3.Error:
         return False
     return True
+
+def get_airport(conn, airport_id):
+    """The airport's center and perimeter as a dict, or None if there's no such airport (REQ-TOW-016)."""
+    row = conn.execute(QUERIES.get_airport, (airport_id,)).fetchone()
+    if row is None:
+        return None
+    return dict(zip(("airport_id", "perimeter", "latitude", "longitude"), row))
 
 def is_processed(conn, msg_key):
     row = conn.execute(QUERIES.check_message_processed, (msg_key,)).fetchone()
