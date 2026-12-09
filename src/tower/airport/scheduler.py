@@ -1,4 +1,4 @@
-# REQ-TOW-014, REQ-TOW-015
+# REQ-TOW-014, REQ-TOW-015, REQ-TOW-016
 # scheduler.py — one tower cycle: separation, a saved first-come-first-served runway queue, and radar's conflicts.
 #
 # Each cycle, in order:
@@ -7,7 +7,9 @@
 #   3. new runway requests join the back of the queue, oldest request first,
 #   4. radar's CONFLICT messages move a queued plane up (Late by +2 hour: 1, Late by +4 hour: 2, Low on Gas: 3),
 #   5. the queue is worked through in order: a free runway -> RUNWAY_ASSIGNED; none -> the plane waits
-#      (radar and command are told NO_RUNWAY once); a request that doesn't fit the plane's phase -> REQUEST_REFUSED,
+#      (radar and command are told NO_RUNWAY once); a request that doesn't fit the plane's phase -> REQUEST_REFUSED;
+#      a plane asking to land from outside the landing zone waits until it is inside it (radar and command are
+#      told TOO_FAR_TO_LAND once) (REQ-TOW-016),
 #   6. replies are sent (they go through runway_response_queue first, so a crash can't lose them),
 #   7. positions and LANDED / PARKED / DEPARTED are forwarded to command (REQ-TOW-009).
 
@@ -23,6 +25,8 @@ from src.tower.airport.airport_repo import (
     assign_runway,
     enqueue_response,
     free_runway,
+    get_aircraft_positions,
+    get_airport,
     get_assigned_runway,
     get_conflicts,
     get_request_queue,
@@ -59,6 +63,7 @@ from src.tower.module.constants import (
     REQUEST_TAKEOFF,
     RUNWAY_ASSIGNED,
     TAKEOFF_ASSIGNED,
+    TOO_FAR_TO_LAND,
 
 # --- REQ-TOW-015: conflicts, exactly as radar sends them ---
     CONFLICT,
@@ -77,6 +82,7 @@ from src.tower.module.constants import (
 )
 
 from src.tower.airport.separation import SeparationPass
+from src.tower.airport.coordinates import in_bounds, landing_zone
 
 
 
@@ -317,9 +323,48 @@ class TowerScheduler:
 
         return replies
 
+    # --- landing zone (REQ-TOW-016) ---
+
+    def _landing_zone(self) -> Optional[Dict[str, float]]:
+        airport = get_airport(self.conn, self.airport_id)
+        if airport is None or None in (airport["perimeter"], airport["latitude"], airport["longitude"]):
+            return None
+        return landing_zone(airport["perimeter"], airport["latitude"], airport["longitude"])
+
+    def _too_far_to_land(self, item: QueuedRequest, zone: Optional[Dict[str, float]],
+                         positions: Dict[str, Dict[str, Any]]) -> bool:
+        """True if this is a new landing request from a plane tower knows is outside the landing zone.
+
+        Only REQUEST_LANDING from a plane without a runway is checked. A plane tower has no position for
+        (radar's create message always has one, so only hand-made inboxes) is not held back.
+        """
+        if item.req_type != REQUEST_LANDING or zone is None:
+            return False
+        plane = positions.get(item.aircraft_id)
+        if plane is None:
+            return False
+        if get_assigned_runway(self.conn, self.airport_id, item.aircraft_id) is not None:
+            return False
+        return not in_bounds(zone, plane["latitude"], plane["longitude"])
+
+    def _tell_too_far_once(self, item: QueuedRequest, zone: Dict[str, float]) -> List[Dict[str, Any]]:
+        """Tell radar and command, once per request, that the plane has to get closer before it can land."""
+        told_key = f"{item.msg_key}:{TOO_FAR_TO_LAND}"
+        if is_processed(self.conn, told_key):
+            return []
+        reply = {"type": TOO_FAR_TO_LAND, "aircraft_id": item.aircraft_id,
+                 "reason": f"{item.aircraft_id} is too far from the airport to land",
+                 "landing_zone": zone, "request": item.req_type, "request_timestamp": item.req_timestamp}
+        enqueue_response(self.conn, self.airport_id, "radar", reply)
+        enqueue_response(self.conn, self.airport_id, "command", reply)
+        mark_processed(self.conn, told_key)
+        return [reply]
+
     def _drain_request_queue(self, busy_aircraft: Set[str]) -> List[Dict[str, Any]]:
         replies: List[Dict[str, Any]] = []
         remaining: List[QueuedRequest] = []
+        zone = self._landing_zone()
+        positions = {p["aircraft_id"]: p for p in get_aircraft_positions(self.conn, self.airport_id)}
 
         for item in self.request_queue:
             aircraft_id = item.aircraft_id
@@ -329,6 +374,11 @@ class TowerScheduler:
 
             if aircraft_id in busy_aircraft and get_assigned_runway(self.conn, self.airport_id, aircraft_id) is None:
                 remaining.append(item)  # being moved for separation; it gets a runway once that's done
+                continue
+
+            if self._too_far_to_land(item, zone, positions):
+                remaining.append(item)  # gets a runway once radar reports it inside the landing zone
+                replies.extend(self._tell_too_far_once(item, zone))
                 continue
 
             target_phase = TAKEOFF_ASSIGNED if item.req_type == REQUEST_TAKEOFF else LANDING_ASSIGNED

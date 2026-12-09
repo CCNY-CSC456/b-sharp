@@ -131,6 +131,19 @@ PARKED_STATUS = "Parked"    # radar's status for a parked plane
 
 ##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
+### NOTE from coordinates / scheduler (REQ-TOW-016: only land when over or near the airport)
+
+# How far past the airport's own box (coordinates.calculate_bounds) a plane may be and still get a landing runway.
+# 10 nautical miles, about where a real final approach starts. It also keeps a plane that REQ-TOW-013 moved one
+# ring away (MOVE_DEGREES, about 12 km) able to land.
+APPROACH_MARGIN_M = 18520.0
+
+# tower -> radar and tower -> command, once per request: the plane is too far away to be cleared to land yet.
+# It stays in the queue and gets a runway as soon as radar reports it inside "landing_zone".
+TOO_FAR_TO_LAND = "TOO_FAR_TO_LAND"
+
+##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
+
 ### NOTE from __main__
 
 AIRPORT_ID = "DEMO-001"
