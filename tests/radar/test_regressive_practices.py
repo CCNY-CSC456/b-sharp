@@ -43,7 +43,7 @@ import json
 import time
 from datetime import datetime, timedelta
 
-from src.radar.airplane import __main__ as cli
+from src.radar.airplane import arg_cli as cli
 from src.radar.airplane.aircraft_repo import create_aircraft, get_aircraft, init_db
 from src.radar.airplane.conflicts import get_conflicts, open_conflict
 from src.radar.airplane.models import AircraftTelemetry
@@ -275,7 +275,7 @@ def test_resolve_params_missing_required_field():
         pos_reason=None,
     )
     with pytest.raises(ValueError, match="Missing required value"):
-        cli.resolve_params(args, spec)
+        cli.resolve_param_sets(args, spec)
 
 ### Focused cli.main() Entry-Point & Exit-Code Tests
 

@@ -1,5 +1,5 @@
 
-from typing import Dict
+
 
 ##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
@@ -95,7 +95,7 @@ LATE_4_HOURS = "Late by +4 hour"
 LOW_ON_GAS   = "Low on Gas"
 
 # How many places a conflict moves the plane up the queue.
-CONFLICT_SPOTS: Dict[str, int] = {LATE_2_HOURS: 1, LATE_4_HOURS: 2, LOW_ON_GAS: 3}
+CONFLICT_SPOTS = {LATE_2_HOURS: 1, LATE_4_HOURS: 2, LOW_ON_GAS: 3} # CONFLICT_SPOTS: Dict[str, int]
 # Being late doesn't add up: "Late by +4 hour" after "Late by +2 hour" only moves the plane 1 more place (2 in total).
 LATE_REASONS = (LATE_2_HOURS, LATE_4_HOURS)
 

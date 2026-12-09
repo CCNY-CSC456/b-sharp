@@ -53,31 +53,31 @@ class FieldSpec:
 
 
 AIRCRAFT_COLUMNS: tuple[ColumnSpec, ...] = (
-    ColumnSpec("ID", lambda r: r[0], align="<"),
-    ColumnSpec("Latitude", lambda r: r[1], align=">", fmt=lambda v: f"{v:.4f}"),
+    ColumnSpec("ID",        lambda r: r[0], align="<"),
+    ColumnSpec("Latitude",  lambda r: r[1], align=">", fmt=lambda v: f"{v:.4f}"),
     ColumnSpec("Longitude", lambda r: r[2], align=">", fmt=lambda v: f"{v:.4f}"),
-    ColumnSpec("Altitude", lambda r: r[3], align=">", fmt=lambda v: f"{v:.1f}"),
-    ColumnSpec("Status", lambda r: r[4], align="<"),
-    ColumnSpec("Runway", lambda r: r[6], align="<"),
+    ColumnSpec("Altitude",  lambda r: r[3], align=">", fmt=lambda v: f"{v:.1f}"),
+    ColumnSpec("Status",    lambda r: r[4], align="<"),
+    ColumnSpec("Runway",    lambda r: r[6], align="<"),
     ColumnSpec("Timestamp", lambda r: r[5], align="<"),
 )
 
 CONFLICT_COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec("Aircraft", lambda c: c["aircraft_id"], align="<"),
-    ColumnSpec("Reason", lambda c: c["reason"], align="<"),
-    ColumnSpec("Status", lambda c: c["status"], align="<"),
-    ColumnSpec("Opened", lambda c: c["opened_at"], align="<"),
+    ColumnSpec("Reason",   lambda c: c["reason"],      align="<"),
+    ColumnSpec("Status",   lambda c: c["status"],      align="<"),
+    ColumnSpec("Opened",   lambda c: c["opened_at"],   align="<"),
     ColumnSpec("Resolved", lambda c: c["resolved_at"], align="<"),
-    ColumnSpec("ID", lambda c: c["conflict_id"], align="<"),
+    ColumnSpec("ID",       lambda c: c["conflict_id"], align="<"),
 )
 
 AIRCRAFT_INFO_FIELDS: tuple[FieldSpec, ...] = (
-    FieldSpec("Latitude", lambda info: f"{info['latitude']:.4f}"),
-    FieldSpec("Longitude", lambda info: f"{info['longitude']:.4f}"),
-    FieldSpec("Altitude", lambda info: f"{info['altitude']:.1f} ft"),
-    FieldSpec("Status", lambda info: str(info["status"])),
-    FieldSpec("Runway", lambda info: format_cell(info["runway_id"])),
-    FieldSpec("Updated", lambda info: str(info["timestamp"])),
+    FieldSpec("Latitude",  lambda info: f"{info['latitude']:.4f}"      ),
+    FieldSpec("Longitude", lambda info: f"{info['longitude']:.4f}"     ),
+    FieldSpec("Altitude",  lambda info: f"{info['altitude']:.1f} ft"   ),
+    FieldSpec("Status",    lambda info: str(info["status"])            ),
+    FieldSpec("Runway",    lambda info: format_cell(info["runway_id"]) ),
+    FieldSpec("Updated",   lambda info: str(info["timestamp"])         ),
 )
 
 

@@ -6,62 +6,41 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-def is_json_or_file_token(val: str | None) -> bool:
-    if val is None:
-        return False
-    s = val.strip()
-    return s.startswith("@") or s.startswith("{") or s.startswith("[")
+def is_file_token(val: str | None) -> bool:
+    """Return True when a CLI value uses the @<path> prefix."""
+    return val is not None and val.strip().startswith("@")
 
 
-def load_json_source(
-    source: str,
-    label: str = "JSON",
-    array_keys: list[str] | None = None,
-) -> dict[str, Any]:
-    """Load a JSON object—or a JSON array mapped by positional order—from raw JSON or @file."""
-    raw = source.strip()
-    if raw.startswith("@"):
-        file_path = Path(raw[1:]).expanduser()
-        try:
-            text = file_path.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise ValueError(f"Could not read {label} file '{file_path}': {exc}") from exc
-    else:
-        text = raw
-
+def load_json_file(path_token: str, label: str = "JSON") -> Any:
+    """Read an @<path> file and deserialize its contents using Python's json module."""
+    raw = path_token.strip()
+    target = raw[1:] if raw.startswith("@") else raw
+    file_path = Path(target).expanduser()
     try:
-        data = json.loads(text)
+        with file_path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except OSError as exc:
+        raise ValueError(f"Could not read {label} file '{file_path}': {exc}") from exc
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Invalid {label}: {exc}") from exc
-
-    if isinstance(data, dict):
-        return data
-
-    if isinstance(data, list):
-        if not array_keys:
-            raise ValueError(f"{label} array is not supported for this command")
-        if len(data) > len(array_keys):
-            raise ValueError(
-                f"{label} array has {len(data)} items, expected at most {len(array_keys)} "
-                f"({', '.join(array_keys)})"
-            )
-        return dict(zip(array_keys, data))
-
-    raise ValueError(f"{label} must be a JSON object or array, got {type(data).__name__}")
+        raise ValueError(f"Invalid {label} in '{file_path}': {exc}") from exc
 
 
-def extract_json_blob(
+def extract_json_payload(
     pos_first: str | None,
     json_flag: str | None,
-    array_keys: list[str] | None,
-) -> dict[str, Any]:
-    """Handle --json <raw | @file> or a raw JSON / @file.json passed as the primary positional arg."""
-    if json_flag is not None:
-        return load_json_source(json_flag, "--json", array_keys=array_keys)
-    if is_json_or_file_token(pos_first):
-        assert pos_first is not None
-        return load_json_source(pos_first.strip(), "JSON argument", array_keys=array_keys)
-    return {}
+) -> dict[str, Any] | list[Any]:
+    """Load a JSON object or list from --json @file or a primary positional @file."""
+    source = json_flag if json_flag is not None else (pos_first if is_file_token(pos_first) else None)
+    if source is None:
+        return {}
+
+    if not is_file_token(source):
+        raise ValueError("JSON input must be passed as @path/to/file.json")
+
+    data = load_json_file(source, "--json" if json_flag is not None else "JSON file")
+    if isinstance(data, (dict, list)):
+        return data
+    raise ValueError(f"JSON root must be an object or list, got {type(data).__name__}")
 
 
 def pick_value(
@@ -91,7 +70,6 @@ def add_common_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--json",
         dest="json_payload",
-        metavar="JSON_OR_@FILE",
-        help="Raw JSON string or @path/to/file.json supplying command fields",
+        metavar="@FILE",
+        help="Path to JSON file via @path/to/file.json supplying command fields or a list of records",
     )
-

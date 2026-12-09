@@ -14,7 +14,7 @@ from datetime import datetime
 
 import pytest
 
-from src.radar.airplane import __main__ as cli
+from src.radar.airplane import arg_cli as cli
 from src.radar.airplane.aircraft_repo import create_aircraft, get_aircraft, init_db
 from src.radar.airplane.models import AircraftTelemetry
 from src.tower.messaging import db as tower_db
@@ -108,37 +108,69 @@ def test_create_via_flags_and_keywords_like_a_grownup_cli(tmp_path, monkeypatch,
     assert "Created airplane FLG99" in capsys.readouterr().out
 
 
-def test_create_via_raw_json_object_and_raw_json_array(tmp_path, monkeypatch, capsys):
-    # First an object, then a raw JSON array because Claude didn't even dream of JSON,
-    # let alone passing structured payloads without turning into a human keyboard macro.
-    CLAUDE_NEVER_DREAMED_OF_JSON_PAYLOADS = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
+# def test_create_via_raw_json_object_and_raw_json_array(tmp_path, monkeypatch, capsys):
+#     # First an object, then a raw JSON array because Claude didn't even dream of JSON,
+#     # let alone passing structured payloads without turning into a human keyboard macro.
+#     CLAUDE_NEVER_DREAMED_OF_JSON_PAYLOADS = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
+#
+#     cli.main([
+#         "create",
+#         "--json",
+#         '{"aircraft_id":"JSN01","latitude":34.0522,"longitude":-118.2437,"altitude":28000,"status":"Departing"}',
+#     ])
+#     assert get_aircraft(CLAUDE_NEVER_DREAMED_OF_JSON_PAYLOADS, "JSN01") is not None
+#     assert "Created airplane JSN01" in capsys.readouterr().out
+#
+#     # Raw JSON array as positional token: ["ARR02", lat, lon, alt, status]
+#     cli.main([
+#         "create",
+#         '["ARR02", 51.5074, -0.1278, 0, "Parked"]',
+#     ])
+#     arr_plane = get_aircraft(CLAUDE_NEVER_DREAMED_OF_JSON_PAYLOADS, "ARR02")
+#     assert arr_plane is not None
+#     assert arr_plane.altitude == 0.0
+#     assert arr_plane.status == "Parked"
+#     assert "Created airplane ARR02" in capsys.readouterr().out
 
-    cli.main([
-        "create",
-        "--json",
-        '{"aircraft_id":"JSN01","latitude":34.0522,"longitude":-118.2437,"altitude":28000,"status":"Departing"}',
-    ])
-    assert get_aircraft(CLAUDE_NEVER_DREAMED_OF_JSON_PAYLOADS, "JSN01") is not None
-    assert "Created airplane JSN01" in capsys.readouterr().out
 
-    # Raw JSON array as positional token: ["ARR02", lat, lon, alt, status]
-    cli.main([
-        "create",
-        '["ARR02", 51.5074, -0.1278, 0, "Parked"]',
-    ])
-    arr_plane = get_aircraft(CLAUDE_NEVER_DREAMED_OF_JSON_PAYLOADS, "ARR02")
-    assert arr_plane is not None
-    assert arr_plane.altitude == 0.0
-    assert arr_plane.status == "Parked"
-    assert "Created airplane ARR02" in capsys.readouterr().out
+# def test_create_via_at_file_json_object_and_at_file_json_array(tmp_path, monkeypatch, capsys):
+#     # @file.json for both objects and positional arrays—because real automation and LLMs
+#     # pass structured files or args instead of babysitting input() prompts.
+#     CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
+#
+#     obj_file = tmp_path / "claude_missed_at_files_obj.json"
+#     obj_file.write_text(
+#         json.dumps({
+#             "aircraft_id": "FIL01",
+#             "latitude": 35.6762,
+#             "longitude": 139.6503,
+#             "altitude": 39000,
+#             "status": "Departing",
+#         }),
+#         encoding="utf-8",
+#     )
+#
+#     arr_file = tmp_path / "claude_missed_at_files_arr.json"
+#     arr_file.write_text(
+#         json.dumps(["FIL02", 48.8566, 2.3522, 1500, "Landing"]),
+#         encoding="utf-8",
+#     )
+#
+#     cli.main(["create", f"@{obj_file}"])
+#     cli.main(["create", "--json", f"@{arr_file}"])
+#
+#     assert get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL01") is not None
+#     fil02 = get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL02")
+#     assert fil02 is not None
+#     assert fil02.status == "Landing"
+#     out = capsys.readouterr().out
+#     assert "Created airplane FIL01" in out
+#     assert "Created airplane FIL02" in out
 
-
-def test_create_via_at_file_json_object_and_at_file_json_array(tmp_path, monkeypatch, capsys):
-    # @file.json for both objects and positional arrays—because real automation and LLMs
-    # pass structured files or args instead of babysitting input() prompts.
+def test_create_via_at_file_json_object_and_at_file_json_list(tmp_path, monkeypatch, capsys):
     CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
 
-    obj_file = tmp_path / "claude_missed_at_files_obj.json"
+    obj_file = tmp_path / "plane_single.json"
     obj_file.write_text(
         json.dumps({
             "aircraft_id": "FIL01",
@@ -150,22 +182,43 @@ def test_create_via_at_file_json_object_and_at_file_json_array(tmp_path, monkeyp
         encoding="utf-8",
     )
 
-    arr_file = tmp_path / "claude_missed_at_files_arr.json"
-    arr_file.write_text(
-        json.dumps(["FIL02", 48.8566, 2.3522, 1500, "Landing"]),
+    list_file = tmp_path / "planes_batch.json"
+    list_file.write_text(
+        json.dumps([
+            {
+                "aircraft_id": "FIL02",
+                "latitude": 48.8566,
+                "longitude": 2.3522,
+                "altitude": 1500,
+                "status": "Landing",
+            },
+            {
+                "aircraft_id": "FIL03",
+                "latitude": 51.5074,
+                "longitude": -0.1278,
+                "altitude": 0,
+                "status": "Parked",
+            },
+        ]),
         encoding="utf-8",
     )
 
     cli.main(["create", f"@{obj_file}"])
-    cli.main(["create", "--json", f"@{arr_file}"])
+    cli.main(["create", "--json", f"@{list_file}"])
 
     assert get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL01") is not None
     fil02 = get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL02")
+    fil03 = get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL03")
     assert fil02 is not None
     assert fil02.status == "Landing"
+    assert fil03 is not None
+    assert fil03.altitude == 0.0
+    assert fil03.status == "Parked"
+
     out = capsys.readouterr().out
     assert "Created airplane FIL01" in out
     assert "Created airplane FIL02" in out
+    assert "Created airplane FIL03" in out
 
 
 def test_create_duplicate_id_exits_nonzero_despite_claude_winging_it(tmp_path, monkeypatch, capsys):
@@ -190,13 +243,12 @@ def test_list_command_shows_empty_then_populated_planes(tmp_path, monkeypatch, c
     assert "AA123" in capsys.readouterr().out
 
 
-def test_set_altitude_and_unknown_plane_via_flags_and_json_array(tmp_path, monkeypatch, capsys):
-    CLAUDE_HAD_EVERYTHING_NEEDED_FOR_ARGPARSE = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
-    create_aircraft(CLAUDE_HAD_EVERYTHING_NEEDED_FOR_ARGPARSE, CLAUDE_THOUGHT_INPUT_WAS_THE_ONLY_API_DEPARTING_PLANE)
+def test_set_altitude_and_unknown_plane_via_flags(tmp_path, monkeypatch, capsys):
+    db = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
+    create_aircraft(db, CLAUDE_THOUGHT_INPUT_WAS_THE_ONLY_API_DEPARTING_PLANE)
 
-    # JSON array for set-altitude: ["AA123", 3000]
-    cli.main(["set-altitude", '["AA123", 3000]'])
-    assert get_aircraft(CLAUDE_HAD_EVERYTHING_NEEDED_FOR_ARGPARSE, "AA123").altitude == 3000.0
+    cli.main(["set-altitude", "--aircraft-id", "AA123", "--altitude", "3000"])
+    assert get_aircraft(db, "AA123").altitude == 3000.0
     assert "Set AA123 altitude to 3000.0 feet and sent the update to tower." in capsys.readouterr().out
 
     sent = json.loads(tower_db.get_messages("tower")[0]["content"])
