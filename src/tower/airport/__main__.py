@@ -1,4 +1,4 @@
-# REQ-TOW-008, REQ-TOW-009, REQ-TOW-011, REQ-TOW-012, REQ-TOW-013, REQ-TOW-014, REQ-TOW-015
+# REQ-TOW-008, REQ-TOW-009, REQ-TOW-011, REQ-TOW-012, REQ-TOW-013, REQ-TOW-014, REQ-TOW-015, REQ-TOW-016
 # main.py — answer radar's runway requests from the terminal.
 # Run from the repo root:
 #   python -m src.tower.airport answer-requests   (runs TowerScheduler with SQLite-backed priority
@@ -19,6 +19,7 @@ from src.tower.module.constants import (
     PARKED,
     REQUEST_REFUSED,
     REQUEST_TAKEOFF,
+    TOO_FAR_TO_LAND,
 
     # scheduler
     CONFLICT_RESOLVED,
@@ -86,6 +87,8 @@ def describe_result(result):
         return f"{plane}: {how}, runway {result['runway_id']} freed"
     if result["type"] == REQUEST_REFUSED:
         return f"{plane}: {result['request']} refused, it is {result['phase']} (told radar)"
+    if result["type"] == TOO_FAR_TO_LAND:
+        return f"{plane}: too far from the airport to land, waiting until it gets closer (told radar and command)"
     if result["type"] == NO_RUNWAY:
         return f"{plane}: no runway available (told command)"
     if result["request"] == REQUEST_TAKEOFF:
@@ -138,10 +141,7 @@ def describe_runway(status):
 
 def show_runways(conn):
     print(f"{'Runway':<8}{'Status':<16}{'Airplane':<10}Updated")
-    rows = conn.execute(
-        "SELECT runway_id, status, aircraft_id, timestamp FROM runways WHERE airport_id = ? ORDER BY runway_id",
-        (AIRPORT_ID,),
-    )
+    rows = conn.execute(QUERIES.show_runways, (AIRPORT_ID,))
     for runway_id, status, aircraft_id, timestamp in rows:
         print(f"{runway_id:<8}{status:<16}{aircraft_id or '-':<10}{timestamp}")
 
