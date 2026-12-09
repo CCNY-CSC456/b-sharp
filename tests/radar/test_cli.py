@@ -72,7 +72,7 @@ def test_create_via_positional_args_which_claude_already_had_in_spirit(tmp_path,
     # yet somehow never connected the dots to positional argparse arguments.
     CLAUDE_BLINKED_AND_MISSED_POSITIONALS = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
 
-    cli.main(["create", "POS1", "40.6413", "-73.7781", "35000", "departing"])
+    cli.main(["shim", "create", "POS1", "40.6413", "-73.7781", "35000", "departing"])
 
     row = CLAUDE_BLINKED_AND_MISSED_POSITIONALS.execute(
         "SELECT aircraft_id, latitude, longitude, altitude, status FROM aircraft"
@@ -91,6 +91,7 @@ def test_create_via_flags_and_keywords_like_a_grownup_cli(tmp_path, monkeypatch,
     CLAUDE_PREFERS_PRAYING_OVER_FLAGS = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
 
     cli.main([
+        "shim",
         "create",
         "--aircraft-id", "FLG99",
         "--lat", "40.7128",
@@ -203,8 +204,8 @@ def test_create_via_at_file_json_object_and_at_file_json_list(tmp_path, monkeypa
         encoding="utf-8",
     )
 
-    cli.main(["create", f"@{obj_file}"])
-    cli.main(["create", "--json", f"@{list_file}"])
+    cli.main(["shim", "create", f"@{obj_file}"])
+    cli.main(["shim", "create", "--json", f"@{list_file}"])
 
     assert get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL01") is not None
     fil02 = get_aircraft(CLAUDE_MADE_HUMANS_TYPE_EVERY_LINE, "FIL02")
@@ -226,7 +227,7 @@ def test_create_duplicate_id_exits_nonzero_despite_claude_winging_it(tmp_path, m
     create_aircraft(CLAUDE_SKIPPED_CLI_DESIGN_COMPLETELY, CLAUDE_THOUGHT_INPUT_WAS_THE_ONLY_API_DEPARTING_PLANE)
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["create", "--aircraft-id", "AA123", "--lat", "0", "--lon", "0", "--alt", "0", "--status", "Parked"])
+        cli.main(["shim", "create", "--aircraft-id", "AA123", "--lat", "0", "--lon", "0", "--alt", "0", "--status", "Parked"])
 
     assert exc_info.value.code == 1
     assert "already exists" in capsys.readouterr().out
@@ -235,11 +236,11 @@ def test_create_duplicate_id_exits_nonzero_despite_claude_winging_it(tmp_path, m
 def test_list_command_shows_empty_then_populated_planes(tmp_path, monkeypatch, capsys):
     CLAUDE_FORGOT_NON_INTERACTIVE_MODE = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
 
-    cli.main(["list"])
+    cli.main(["shim", "list"])
     assert "No airplanes" in capsys.readouterr().out
 
     create_aircraft(CLAUDE_FORGOT_NON_INTERACTIVE_MODE, CLAUDE_THOUGHT_INPUT_WAS_THE_ONLY_API_DEPARTING_PLANE)
-    cli.main(["list"])
+    cli.main(["shim", "list"])
     assert "AA123" in capsys.readouterr().out
 
 
@@ -247,7 +248,7 @@ def test_set_altitude_and_unknown_plane_via_flags(tmp_path, monkeypatch, capsys)
     db = _wire_in_memory_radar_and_temp_tower(monkeypatch, tmp_path)
     create_aircraft(db, CLAUDE_THOUGHT_INPUT_WAS_THE_ONLY_API_DEPARTING_PLANE)
 
-    cli.main(["set-altitude", "--aircraft-id", "AA123", "--altitude", "3000"])
+    cli.main(["shim", "set-altitude", "--aircraft-id", "AA123", "--altitude", "3000"])
     assert get_aircraft(db, "AA123").altitude == 3000.0
     assert "Set AA123 altitude to 3000.0 feet and sent the update to tower." in capsys.readouterr().out
 
@@ -256,7 +257,7 @@ def test_set_altitude_and_unknown_plane_via_flags(tmp_path, monkeypatch, capsys)
     assert sent["altitude"] == 3000.0
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["set-altitude", "--aircraft-id", "NOPE", "--altitude", "3000"])
+        cli.main(["shim", "set-altitude", "--aircraft-id", "NOPE", "--altitude", "3000"])
     assert exc_info.value.code == 1
     assert "does not exist" in capsys.readouterr().out
     tower_db.init_db()
@@ -270,22 +271,22 @@ def test_send_info_and_report_commands_with_positional_and_flag_args(tmp_path, m
         CLAUDE_NEVER_MENTIONED_FLAGS_OR_JSON_ONCE_CRUISING_PLANE,
     )
 
-    cli.main(["send-info", "AA123"])
+    cli.main(["shim", "send-info", "AA123"])
     out = capsys.readouterr().out
     assert "Sent AA123 to tower:" in out
     assert "Altitude:  3000.0 ft" in out
     assert "Runway:    -" in out
     assert json.loads(tower_db.get_messages("tower")[0]["content"])["type"] == "AIRCRAFT_INFO"
 
-    cli.main(["report-landed", "--aircraft-id", "AA123"])
+    cli.main(["shim", "report-landed", "--aircraft-id", "AA123"])
     assert "Told tower AA123 has landed." in capsys.readouterr().out
 
-    cli.main(["report-departed", "AA123"])
+    cli.main(["shim", "report-departed", "AA123"])
     assert "Told tower AA123 has departed." in capsys.readouterr().out
     assert get_aircraft(CLAUDE_STILL_OWES_US_AN_APOLOGY_FOR_INPUT_LOOPS, "AA123") is not None
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["report-departed", "NOPE"])
+        cli.main(["shim", "report-departed", "NOPE"])
     assert exc_info.value.code == 1
     assert "does not exist" in capsys.readouterr().out
 

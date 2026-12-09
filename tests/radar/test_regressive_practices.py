@@ -140,7 +140,7 @@ def test_main_conflicts_output(radar_db_path, capsys):
         create_aircraft(conn, SHITTY_PLANE_MACRO("AA123"))
         open_conflict(conn, "AA123", "LATE_4H", clock=lambda: T0)
 
-    cli.main(["--db", str(radar_db_path), "conflicts"])
+    cli.main(["--db", str(radar_db_path), "shim", "conflicts"])
     out = capsys.readouterr().out
     assert "AA123" in out
     assert "LATE_4H" in out
@@ -283,7 +283,7 @@ def test_main_set_position_updates_db_and_notifies_tower(radar_db_path, tower_db
     with open_db(radar_db_path) as conn:
         create_aircraft(conn, SHITTY_PLANE_MACRO("AA123"))
 
-    cli.main(["--db", str(radar_db_path), "set-position", "AA123", "40.5", "-73.25"])
+    cli.main(["--db", str(radar_db_path), "shim", "set-position", "AA123", "40.5", "-73.25"])
 
     with open_db(radar_db_path) as check_conn:
         plane = get_aircraft(check_conn, "AA123")
@@ -294,7 +294,7 @@ def test_main_set_position_updates_db_and_notifies_tower(radar_db_path, tower_db
 
 def test_main_exits_1_on_domain_value_error(radar_db_path, tower_db_path, capsys):
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["--db", str(radar_db_path), "set-position", "NOPE", "40", "70"])
+        cli.main(["--db", str(radar_db_path), "shim", "set-position", "NOPE", "40", "70"])
 
     assert exc_info.value.code == 1
     assert "aircraft NOPE does not exist" in capsys.readouterr().out
