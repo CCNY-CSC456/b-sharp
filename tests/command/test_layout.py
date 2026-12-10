@@ -121,8 +121,8 @@ def track_count(columns):
 
 def test_heading_is_the_demo_name():
     root = page()
-    assert first(root, tag="h1").all_text() == "b-sharp ATC Midterm Demo"
-    assert first(root, tag="title").all_text().startswith("b-sharp ATC Midterm Demo")
+    assert first(root, tag="h1").all_text() == "b-sharp ATC Final Demo"
+    assert first(root, tag="title").all_text().startswith("b-sharp ATC Final Demo")
 
 
 def test_airport_id_card_is_removed():

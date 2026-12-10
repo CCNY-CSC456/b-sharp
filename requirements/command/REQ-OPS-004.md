@@ -9,7 +9,7 @@ The Command dashboard shall show a single header row and three side by side pane
 
 ## Acceptance criteria
 
-- The page heading reads "b-sharp ATC Midterm Demo".
+- The page heading reads "b-sharp ATC Final Demo".
 - The header row shows Coordinates, Perimeter, Runways, and Latest record time next to the heading.
   - Coordinates use the form `40.6413° N / 73.7781° W`.
   - Perimeter shows Tower's number as is, labeled "demo units", with no conversion.
