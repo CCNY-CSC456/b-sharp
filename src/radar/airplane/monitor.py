@@ -1,9 +1,11 @@
-# REQ-RAD-017, REQ-RAD-018, REQ-RAD-019, REQ-RAD-022
+# REQ-RAD-017, REQ-RAD-018, REQ-RAD-019, REQ-RAD-021, REQ-RAD-022
 # monitor.py — radar's run loop. Once every second, for every plane at once:
 #   1. move planes tower said are too close, and tell tower they moved   (separation.py,   REQ-RAD-017)
 #   2. close conflicts tower resolved                                     (conflicts.py,    REQ-RAD-018)
-#   3. save new runway assignments and start their 30 second wait         (runway_delay.py, REQ-RAD-019)
-#   4. land/park or depart planes whose 30 seconds are up                 (runway_delay.py, REQ-RAD-019)
+#   3. save new runway assignments and start their 30 second wait;        (runway_delay.py, REQ-RAD-019)
+#      the plane goes Flight -> Landing or Parked -> Departing            (status.py,       REQ-RAD-021)
+#   4. land/park or depart planes whose 30 seconds are up;                (runway_delay.py, REQ-RAD-019)
+#      the plane goes Landing -> Parked or Departing -> Flight            (status.py,       REQ-RAD-021)
 #   5. send CONFLICT for every conflict that is still open                (conflicts.py,    REQ-RAD-018)
 #   Emergencies (hijacking, sick passenger) follow the conflict steps, but go first:
 #   2a. close emergencies tower resolved                                  (emergencies.py,  REQ-RAD-022)
@@ -31,7 +33,7 @@ def tick(conn, get=read_radar_inbox, send=send_to_tower, clock=now):
     results += handle_unsafe_separation(conn, inbox, send=send, clock=clock)
     results += apply_emergency_resolutions(conn, inbox, send=send, clock=clock)
     results += apply_conflict_resolutions(conn, inbox, send=send, clock=clock)
-    results += apply_runway_assignments(conn, inbox, clock=clock)
+    results += apply_runway_assignments(conn, inbox, send=send, clock=clock)
     results += finish_due_runways(conn, send=send, clock=clock)
     emergencies = send_open_emergencies(conn, send=send, clock=clock)
     if emergencies:

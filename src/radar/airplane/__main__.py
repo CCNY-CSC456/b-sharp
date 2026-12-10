@@ -69,7 +69,7 @@ from src.radar.airplane.json_loader import (
 from src.radar.query_loader.query_fetch import load_queries
 
 QUERIES = load_queries("radar_queries.sql")
-STATUSES = ["Parked", "Departing", "Landing"]
+STATUSES = ["Flight", "Landing", "Parked", "Departing"]   # REQ-RAD-021: + Flight
 STATUS_MAP = {s.lower(): s for s in STATUSES}
 
 from src.radar.airplane.arg_cli import build_parser, register_shim_parser

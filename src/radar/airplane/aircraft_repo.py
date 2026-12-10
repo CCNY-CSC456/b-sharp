@@ -53,6 +53,22 @@ def init_r2_tables(conn):
     conn.commit()
 
 
+def upgrade_aircraft_table(conn):
+    """REQ-RAD-021: rebuild an aircraft table made before "Flight" existed, keeping every row.
+
+    SQLite can't change a CHECK, so the old table is renamed, recreated with Flight allowed, and copied back.
+    Does nothing for a new database or one that already allows Flight.
+    """
+    row = conn.execute(QUERIES.select_aircraft_table_sql).fetchone()
+    if row is None or "'Flight'" in row[0]:
+        return
+    with conn:  # all or nothing
+        conn.execute(QUERIES.rename_aircraft_table_before_flight)
+        conn.execute(QUERIES.create_aircraft_table)
+        conn.execute(QUERIES.copy_aircraft_from_before_flight)
+        conn.execute(QUERIES.drop_aircraft_before_flight)
+
+
 def init_db(db_path="radar.db"):
     """Open the database, create the aircraft table if needed, and return the connection.
 
@@ -60,6 +76,7 @@ def init_db(db_path="radar.db"):
     The caller is responsible for calling conn.close() when finished.
     """
     conn = sqlite3.connect(db_path)
+    upgrade_aircraft_table(conn)   # REQ-RAD-021: an old radar.db learns "Flight", keeping its planes
     # PRIMARY KEY = no two planes can share an aircraft_id.
     # CHECK = the database itself refuses any other status (a second safety net).
     conn.execute(QUERIES.create_aircraft_table)
@@ -188,6 +205,13 @@ def clear_runway(conn, aircraft_id, clock=now):
 
 
 # REQ-RAD-018
+def update_status(conn, aircraft_id, status, clock=now):
+    """REQ-RAD-021: set the plane's status and refresh its timestamp. ValueError if there's no such plane."""
+    cursor = conn.execute(QUERIES.update_aircraft_status, (status, clock().strftime(TIME_FORMAT), aircraft_id))
+    changed_one_row(cursor, aircraft_id)
+    conn.commit()
+
+
 def touch_aircraft(conn, aircraft_id, clock=now):
     """Refresh the plane's timestamp (its data was just updated)."""
     cursor = conn.execute(
