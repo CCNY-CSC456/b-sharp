@@ -19,6 +19,14 @@ TYPES = {
     'CONFLICT': ('conflict', 2, False),
     'CONFLICT_RESOLVED': ('conflict', 2, True),
 }
+# REQ-OPS-009: emergencies are severity 0, above every other alert.
+EMERGENCY_REASONS = ('hijack', 'sick passenger')
+
+
+def is_emergency(event, reason):
+    """REQ-OPS-009: Tower reports an emergency through its conflict messages."""
+    words = reason.lower().replace('_', ' ')
+    return (type(event.get('severity')) is int and event['severity'] == 0) or any(r in words for r in EMERGENCY_REASONS)
 
 
 def identifier(value):
@@ -64,6 +72,8 @@ def project_alerts(rows):
         aircraft_id = identifier(event.get('aircraft_id'))
         incident_id = identifier(event.get('separation_id' if family == 'separation' else 'conflict_id'))
         reason = text_field(event, 'reason')
+        if family == 'conflict' and is_emergency(event, reason):
+            severity = 0
         if not aircraft_id or incident_id is None:
             ignored += 1
             continue
