@@ -308,7 +308,7 @@ def _run_list(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
 
 
 def _run_loop(conn, _params: dict[str, Any], args: argparse.Namespace) -> None:
-    run(conn, ticks=1 if args.once else None)
+    run(conn, ticks=1 if args.once else None, interval=args.interval)
 
 
 def _run_report_conflict(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
@@ -333,6 +333,7 @@ def _add_list_extra_args(sub: argparse.ArgumentParser) -> None:
 
 def _add_run_extra_args(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--once", action="store_true", help="Run a single loop tick and exit")
+    sub.add_argument("--interval", type=float, default=1.0, help="Seconds between loop ticks (default: 1.0)")
 
 
 COMMAND_SPECS: tuple[CommandSpec, ...] = (

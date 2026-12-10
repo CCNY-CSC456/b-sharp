@@ -35,16 +35,17 @@ def tick(conn, get=read_radar_inbox, send=send_to_tower, clock=now):
     return results
 
 
-def run(conn, get=read_radar_inbox, send=send_to_tower, clock=now, sleep=time.sleep, ticks=None, out=print):
-    """Tick every TICK_SECONDS until Ctrl+C (or `ticks` times, for tests and `run --once`)."""
-    out(f"Radar running: checking tower every {TICK_SECONDS:g}s. Press Ctrl+C to stop.")
+def run(conn, get=read_radar_inbox, send=send_to_tower, clock=now, sleep=time.sleep, ticks=None, out=print, interval=TICK_SECONDS):
+    """Tick every `interval` seconds until Ctrl+C (or `ticks` times, for tests and `run --once`)."""
+    out(f"Radar running: checking tower every {interval:g}s. Press Ctrl+C to stop.")
     done = 0
     try:
         while ticks is None or done < ticks:
             for line in tick(conn, get=get, send=send, clock=clock):
                 out(f"[{clock():%H:%M:%S}] {line}")
             done += 1
-            sleep(TICK_SECONDS)
+            if ticks is None or done < ticks:
+                sleep(interval)
     except KeyboardInterrupt:
         pass
     out("Radar stopped.")
