@@ -60,7 +60,7 @@
 
       button, input, select { font: inherit; }
 
-      .shell { max-width: 1440px; margin: 0 auto; padding: 28px clamp(18px, 4vw, 54px) 48px; }
+      .shell { max-width: 1800px; margin: 0 auto; padding: 24px 20px 48px; }
 
       .topbar, .heading, .message-meta {
         display: flex;
@@ -70,6 +70,15 @@
       }
 
       .topbar { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+
+      /* REQ-OPS-008: team status lights. Each one also says its state in words. */
+      .team-lights { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 0 auto; padding: 0; list-style: none; }
+      .team-light { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+      .light { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+      .team-light.on .light { background: var(--available); box-shadow: 0 0 8px var(--available); }
+      .team-light.quiet .light { background: var(--warning); }
+      .team-light.down .light { background: var(--danger); }
+      .light-word { color: var(--muted); }
 
       .brand { display: flex; align-items: center; gap: 12px; color: var(--text-soft); font-size: 12px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
 
@@ -97,7 +106,7 @@
       .metric-value { display: block; margin: 6px 0 0; color: var(--text); font-size: 15px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 
       /* REQ-OPS-004: map (widest), runway availability, Tower messages. */
-      .content-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 280px) minmax(280px, 340px); align-items: stretch; gap: 16px; margin-top: 8px; }
+      .content-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr) minmax(280px, 1fr); align-items: stretch; gap: 16px; margin-top: 8px; }
 
       .section-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 16px; }
 
@@ -193,11 +202,19 @@
 
       .messages { display: flex; flex: 1; flex-direction: column; gap: 9px; min-height: 190px; max-height: 520px; overflow-y: auto; margin: 0; padding: 0 2px 3px 0; list-style: none; }
 
-      .message { border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; background: var(--panel-raised); }
-
-      .message-meta { justify-content: flex-start; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-
-      .message-body { margin: 8px 0 0; color: var(--text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+      /* REQ-OPS-002: Tower messages as short rows. The dot shows urgency and the words say it too. */
+      .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -6px 0 12px; color: var(--text-soft); font-size: 11px; }
+      .legend span { display: flex; align-items: center; gap: 6px; }
+      .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+      .dot.urgent { background: var(--danger); }
+      .dot.warn { background: var(--warning); }
+      .dot.good { background: var(--available); }
+      .message { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--panel-raised); }
+      .message .dot { margin-top: 4px; }
+      .message-text { flex: 1; min-width: 0; }
+      .message-body { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+      .message-detail { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+      .message-time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 
       .empty-state { display: grid; flex: 1; place-items: center; min-height: 190px; color: var(--muted); font-size: 13px; text-align: center; }
 
@@ -276,6 +293,11 @@
     <main class="shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark" aria-hidden="true">⌖</span><span>Command Center</span></div>
+        <ul class="team-lights" aria-label="Team data status">
+          <li id="light-radar" class="team-light"><span class="light" aria-hidden="true"></span><strong>Radar</strong><span class="light-word">checking</span></li>
+          <li id="light-tower" class="team-light"><span class="light" aria-hidden="true"></span><strong>Tower</strong><span class="light-word">checking</span></li>
+          <li id="light-command" class="team-light"><span class="light" aria-hidden="true"></span><strong>Command</strong><span class="light-word">checking</span></li>
+        </ul>
         <div id="system-status" class="status-pill degraded" role="status" aria-live="polite">
           <span class="status-dot" aria-hidden="true"></span><span id="system-status-text">CONNECTING</span>
         </div>
@@ -375,7 +397,12 @@
         <section id="message-panel" class="panel message-panel" aria-labelledby="messages-title">
           <div class="section-heading">
             <h2 id="messages-title">Tower messages</h2>
-            <span class="section-note">Tower ↔ Command</span>
+            <button id="message-toggle" class="alert-button" type="button" aria-pressed="false">Show all</button>
+          </div>
+          <div class="legend" aria-label="What the dot colors mean">
+            <span><i class="dot urgent" aria-hidden="true"></i>Urgent</span>
+            <span><i class="dot warn" aria-hidden="true"></i>Waiting</span>
+            <span><i class="dot good" aria-hidden="true"></i>All good</span>
           </div>
           <ol id="message-list" class="messages" aria-live="polite">
             <li class="empty-state">Loading messages…</li>
@@ -838,34 +865,111 @@
       document.getElementById("map-view").addEventListener("change", updateMapView);
       new ResizeObserver(layoutAircraftLabels).observe(document.querySelector(".airport-map"));
 
+      // REQ-OPS-002: turn Tower's data into a sentence an operator can read at a glance.
+      const CONFLICT_WORDS = {
+        "Low on Gas": "is low on fuel",
+        "Late by +2 hour": "is more than 2 hours late",
+        "Late by +4 hour": "is more than 4 hours late",
+      };
+
+      function describeMessage(content) {
+        let data;
+        try { data = JSON.parse(content); } catch { data = null; }
+        // A typed note, or something we don't recognize, is shown exactly as sent.
+        const plain = { title: content, detail: "", tone: "", routine: false, time: "" };
+        if (!data || typeof data !== "object") return plain;
+
+        const plane = data.aircraft_id;
+        const runway = `RWY ${String(data.runway_id).padStart(2, "0")}`;
+        const time = String(data.timestamp || data.request_timestamp || "").slice(11, 16);
+        const say = (title, detail, tone = "", routine = false) => ({ title, detail, tone, routine, time });
+
+        switch (data.type) {
+          case "CONFLICT":
+            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, "Conflict reported", "urgent");
+          case "CONFLICT_RESOLVED":
+            return say(`${plane} conflict cleared`,
+              data.queue_position ? `Number ${data.queue_position} in line` : data.reason, "good");
+          case "UNSAFE_SEPARATION":
+            return say(`${plane} and ${data.other_aircraft_id} are too close`,
+              data.move_to_latitude == null ? "Waiting for an instruction" : `${plane} told to move`, "urgent");
+          case "UNSAFE_SEPARATION_RESOLVED":
+            return say(`${plane} and ${data.other_aircraft_id} are safely apart`, "Spacing cleared", "good");
+          case "NO_RUNWAY":
+            return say(`No runway free for ${plane}`, "Waiting for a runway", "warn");
+          case "TOO_FAR_TO_LAND":
+            return say(`${plane} is too far away to land`, "Needs to get closer to the airport", "warn");
+          case "RUNWAY_STATUS": {
+            if (!plane) return say(`${runway} is free`, "Runway update", "good", true);
+            const phases = {
+              LANDING_ASSIGNED: `${plane} cleared to land`,
+              TAKEOFF_ASSIGNED: `${plane} cleared to take off`,
+              LANDED: `${plane} landed, still on the runway`,
+            };
+            return say(`${runway}: ${phases[data.phase] || `${plane} ${data.phase}`}`, "Runway update", "good");
+          }
+          case "AIRCRAFT_LANDED":
+            return say(`${plane} landed`, "Arrival");
+          case "AIRCRAFT_PARKED":
+            return say(`${plane} parked`, "Off the runway");
+          case "AIRCRAFT_REMOVED":
+            return say(`${plane} departed`, "Left the airport");
+          case "AIRCRAFT_POSITION":
+            return say(`${plane} position update`, `${data.altitude} ft · ${data.status}`, "", true);
+          default:
+            return plain;
+        }
+      }
+
+      let lastMessages = [];
       let lastVisibleMessages = null;
+      let showAllMessages = false;
+
       function renderMessages(messages) {
-        const recent = messages.slice(-12).reverse();
-        const signature = JSON.stringify(recent);
+        lastMessages = messages;
+        const recent = messages
+          .map((message) => ({ ...message, ...describeMessage(message.content) }))
+          .filter((message) => showAllMessages || !message.routine)
+          .slice(-12)
+          .reverse();
+        const signature = JSON.stringify([showAllMessages, recent]);
         if (lastVisibleMessages === signature) return;
         lastVisibleMessages = signature;
-        if (!messages.length) {
+        if (!recent.length) {
           const empty = document.createElement("li");
           empty.className = "empty-state";
-          empty.textContent = "No messages in the Command inbox.";
+          empty.textContent = messages.length
+            ? "Only routine updates right now. Press Show all to see them."
+            : "No messages in the Command inbox.";
           messageList.replaceChildren(empty);
           return;
         }
 
         const items = recent.map((message) => {
-          const item = document.createElement("li");
-          item.className = "message";
-          const meta = document.createElement("div");
-          meta.className = "message-meta";
-          meta.textContent = `${message.sender} → ${message.recipient}`;
-          const body = document.createElement("p");
-          body.className = "message-body";
-          body.textContent = message.content;
-          item.append(meta, body);
+          const make = (tag, className, text = "") => {
+            const node = document.createElement(tag);
+            node.className = className;
+            node.textContent = text;
+            return node;
+          };
+          const item = make("li", "message");
+          const dot = make("i", `dot ${message.tone}`);
+          dot.setAttribute("aria-hidden", "true");
+          const text = make("div", "message-text");
+          text.append(make("p", "message-body", message.title),
+            make("p", "message-detail", message.detail || `From ${message.sender}`));
+          item.append(dot, text, make("time", "message-time", message.time));
           return item;
         });
         messageList.replaceChildren(...items);
       }
+
+      document.getElementById("message-toggle").addEventListener("click", (event) => {
+        showAllMessages = !showAllMessages;
+        event.target.textContent = showAllMessages ? "Show important" : "Show all";
+        event.target.setAttribute("aria-pressed", String(showAllMessages));
+        renderMessages(lastMessages);
+      });
 
       // REQ-OPS-008. A read confirms reachability. Aircraft record times come from Radar.
       const feeds = [
@@ -907,7 +1011,46 @@
         }));
       }
 
+      // REQ-OPS-008: one light per team. It describes the data Command can read, not whether a program is running.
+      const TOWER_QUIET_MS = 15000;
+      function teamStates(seen) {
+        const light = (checked, failed, fresh) => !checked ? ["", "checking"]
+          : failed ? ["down", "can't read"] : fresh ? ["on", "receiving"] : ["quiet", "quiet"];
+        return {
+          radar: light(seen.radarChecked, seen.radarFailed, seen.radarFresh),
+          tower: light(seen.towerChecked, seen.towerFailed, seen.towerFresh),
+          command: !seen.anyChecked ? ["", "checking"] : seen.allFailed ? ["down", "can't reach"] : ["on", "online"],
+        };
+      }
+
+      let newestTowerMessage = null;
+      let towerHeardAt = null;
+      function renderTeamLights() {
+        const [airport, aircraft, inbox] = ["airport", "aircraft", "messages"].map(id => feeds.find(feed => feed.id === id));
+        if (inbox.checked && !inbox.failed) {
+          const newest = lastMessages.filter(message => message.sender === "tower").at(-1)?.message_id ?? 0;
+          if (newestTowerMessage !== null && newest > newestTowerMessage) towerHeardAt = Date.now();
+          newestTowerMessage = newest;
+        }
+        const states = teamStates({
+          radarChecked: aircraft.checked,
+          radarFailed: aircraft.failed,
+          radarFresh: Boolean(lastAircraftSnapshot?.aircraft.some(plane => plane.record_freshness === "recent")),
+          towerChecked: airport.checked && inbox.checked,
+          towerFailed: airport.failed || inbox.failed,
+          towerFresh: towerHeardAt !== null && Date.now() - towerHeardAt < TOWER_QUIET_MS,
+          anyChecked: feeds.some(feed => feed.checked),
+          allFailed: feeds.every(feed => feed.failed),
+        });
+        for (const [team, [state, word]] of Object.entries(states)) {
+          const node = document.getElementById(`light-${team}`);
+          node.className = `team-light ${state}`;
+          node.querySelector(".light-word").textContent = word;
+        }
+      }
+
       function renderIncidentSupport() {
+        renderTeamLights();
         const waiting = feeds.some(feed => !feed.checked);
         const active = [...incidents.values()];
         const status = active.length ? "DATA LINKS DEGRADED" : waiting ? "CONNECTING" : "DATA LINKS NORMAL";
