@@ -21,3 +21,4 @@ The Command dashboard shall show a single header row and three side by side pane
 - Tower messages keep the inbox and the send form (REQ-OPS-002). The send button reads "Send to Tower".
 - The element IDs that REQ-OPS-001 and REQ-OPS-002 tests rely on are kept, and the REQ-OPS-003 colors are unchanged.
 - The three-panel layout remains in place when Command reads Tower's actual state (REQ-OPS-005).
+- The page uses the screen's width up to 1800 pixels. The map column takes twice the share of each of the other two.
