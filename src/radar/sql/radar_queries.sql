@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS aircraft (
     latitude REAL,
     longitude REAL,
     altitude REAL,
-    status TEXT CHECK(status IN ('Parked', 'Departing', 'Landing')),
+    status TEXT CHECK(status IN ('Flight', 'Landing', 'Parked', 'Departing')),   -- REQ-RAD-021: + Flight
     timestamp TEXT,
     runway_id TEXT
 );
@@ -83,6 +83,29 @@ CREATE TABLE IF NOT EXISTS departures (
 UPDATE aircraft
 SET latitude = ?, longitude = ?, timestamp = ?
 WHERE aircraft_id = ?;
+
+-- REQ-RAD-021: change a plane's status (Flight -> Landing -> Parked -> Departing -> Flight).
+-- name: update_aircraft_status
+UPDATE aircraft
+SET status = ?, timestamp = ?
+WHERE aircraft_id = ?;
+
+-- REQ-RAD-021: an aircraft table made before Flight existed refuses it. SQLite can't change a CHECK,
+-- so aircraft_repo.upgrade_aircraft_table renames it, recreates it (create_aircraft_table), copies the rows back
+-- and drops the old one.
+-- name: select_aircraft_table_sql
+SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'aircraft';
+
+-- name: rename_aircraft_table_before_flight
+ALTER TABLE aircraft RENAME TO aircraft_before_flight;
+
+-- name: copy_aircraft_from_before_flight
+INSERT INTO aircraft (aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id)
+SELECT aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id
+FROM aircraft_before_flight;
+
+-- name: drop_aircraft_before_flight
+DROP TABLE aircraft_before_flight;
 
 -- name: update_aircraft_landed
 UPDATE aircraft

@@ -115,7 +115,7 @@ def test_run_lands_a_plane_30_seconds_after_its_runway():
     run(conn, get=lambda: inbox, send=sent.append, clock=clock, sleep=clock.sleep, ticks=29, out=lambda line: None)
     assert sent == []
     run(conn, get=lambda: inbox, send=sent.append, clock=clock, sleep=clock.sleep, ticks=2, out=lambda line: None)
-    assert [json.loads(raw)["type"] for raw in sent] == ["LANDED", "PARKED", "AIRCRAFT_INFO"]
+    assert [json.loads(raw)["type"] for raw in sent] == ["LANDED", "PARKED", "STATUS_CHANGED", "AIRCRAFT_INFO"]
 
 
 def test_many_planes_in_one_tick_without_slowing_down():

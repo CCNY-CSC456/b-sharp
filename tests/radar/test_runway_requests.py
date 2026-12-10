@@ -42,7 +42,8 @@ def assigned(runway_id, aircraft_id="AA123"):
 
 def test_request_landing_sends_json():
     conn = init_db(MEM)
-    create_aircraft(conn, HARD_CODED_REPLACEMENT_FOR_HARD_CODED_FUNCTION_5)
+    # REQ-RAD-021: only a plane in Flight can request landing.
+    create_aircraft(conn, AircraftShim(**{**HARD_CODED_REPLACEMENT_FOR_HARD_CODED_FUNCTION_5.__dict__, "status": "Flight"}))
     sent = []  # a fake "messaging service" that just remembers what it was given
     request_landing(conn, "AA123", send=sent.append)
     message = json.loads(sent[0])

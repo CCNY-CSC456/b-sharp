@@ -22,9 +22,10 @@ class AircraftTelemetry(BaseModel):
     latitude: float
     longitude: float
     altitude: float      # feet
-    # Literal means ONLY these 3 values are allowed.
+    # Literal means ONLY these 4 values are allowed.
     # Anything else raises a ValidationError (which is a kind of ValueError).
-    status: Literal["Parked", "Departing", "Landing"]
+    # REQ-RAD-021: Flight -> Landing -> Parked -> Departing -> Flight (see status.py).
+    status: Literal["Flight", "Landing", "Parked", "Departing"]
     timestamp: datetime  # when this data was last updated
     # REQ-RAD-013: the runway tower assigned to this plane. None until tower assigns one.
     # Optional[str] = None means it can be left out, so creating a plane works as before.
@@ -37,6 +38,7 @@ from datetime import datetime
 from typing import Optional
 
 class AircraftStatus(StrEnum):
+    FLIGHT = "Flight"
     PARKED = "Parked"
     DEPARTING = "Departing"
     LANDING = "Landing"
