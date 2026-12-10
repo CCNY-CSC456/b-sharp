@@ -34,3 +34,9 @@ def test_matching_resolution_clears_the_emergency():
 
 def test_ordinary_conflict_stays_severity_two():
     assert projection(FUEL)['active'][0]['severity'] == 2
+
+
+def test_emergency_message_type_is_also_accepted():
+    opening = dict(type='EMERGENCY', emergency_id=5, aircraft_id='A1', reason='Hijacking')
+    assert projection(FUEL, opening)['active'][0]['severity'] == 0
+    assert projection(opening, {**opening, 'type': 'EMERGENCY_RESOLVED'})['active'] == []

@@ -278,10 +278,13 @@
       .alert-button:disabled { opacity: .6; cursor: default; }
       .alert-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; padding: 0; list-style: none; max-height: 340px; overflow: auto; }
       .alert-card { border: 1px solid var(--line-strong); border-left: 4px solid var(--warning); border-radius: 8px; padding: 13px; background: var(--field); overflow-wrap: anywhere; }
+      .alert-card.severity-0:not(.resolved) { border-color: var(--danger); background: var(--danger); color: var(--on-accent); }
+      .alert-card.severity-0:not(.resolved) .source-note { color: var(--on-accent); }
       .alert-card.severity-1 { border-left-color: var(--danger); }
       .alert-card h3 { font-size: 14px; margin: 0 0 7px; }
       .alert-card p { margin: 6px 0; font-size: 12px; line-height: 1.5; }
       .alert-card.resolved { border-left-color: var(--available); }
+      .flight-marker.alert-severity-0, .aircraft-callout.alert-severity-0, .aircraft-record.alert-severity-0 { color: var(--danger); outline: 4px double var(--danger); }
       .flight-marker.alert-severity-1, .aircraft-callout.alert-severity-1, .aircraft-record.alert-severity-1 { color: var(--danger); outline: 2px solid var(--danger); }
       .flight-marker.alert-severity-2, .aircraft-callout.alert-severity-2, .aircraft-record.alert-severity-2 { color: var(--warning); outline: 2px solid var(--warning); }
       .aircraft-alert-detail { color: inherit; font-weight: 650; }
@@ -422,7 +425,7 @@
               </select>
             </label>
           </div>
-          <p class="source-note">Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
+          <p class="source-note">Severity 0: emergency · Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
           <details><summary id="resolved-summary">Recently cleared alerts</summary><ul id="resolved-alert-list" class="alert-list" aria-label="Recently cleared Tower alerts"></ul></details>
         </details>
       </section>
@@ -519,7 +522,7 @@
       let lastAlertSnapshot = null;
 
       // REQ-OPS-007: Tower owns alert state; Command displays it.
-      function alertTitle(alert) { return alert.type === "separation" ? "Unsafe separation" : "Conflict"; }
+      function alertTitle(alert) { return alert.severity === 0 ? "Emergency" : alert.type === "separation" ? "Unsafe separation" : "Conflict"; }
       function alertState(alert) {
         return ({ waiting: "Waiting for a safe destination", instructed: "Move instructed · awaiting Tower resolution", active: "Awaiting Tower resolution", resolved: "Cleared by Tower" })[alert.status];
       }
@@ -595,8 +598,8 @@
         error.hidden = snapshot.ignored_alert_count === 0;
         error.textContent = `${snapshot.ignored_alert_count} alert message(s) could not be matched safely. Check the Tower message format.`;
         lastAlertSnapshot = snapshot;
-        const severe = snapshot.active.filter(a => a.severity === 1).length;
-        document.getElementById("alert-summary").textContent = `${snapshot.active.length} active · ${severe} severity 1 · ${snapshot.active.length - severe} severity 2 · Tower-reported state`;
+        const count = level => snapshot.active.filter(a => a.severity === level).length;
+        document.getElementById("alert-summary").textContent = `${snapshot.active.length} active · ${count(0)} emergency · ${count(1)} severity 1 · ${count(2)} severity 2 · Tower-reported state`;
       }
 
       async function getJson(url) {
@@ -812,7 +815,7 @@
             callout.type = "button";
             callout.className = `aircraft-callout${marker.classList.contains("arrival") ? " arrival" : marker.classList.contains("departure") ? " departure" : ""}`;
             callout.dataset.position = marker.dataset.position;
-            for (const level of [1, 2]) callout.classList.toggle(`alert-severity-${level}`, marker.classList.contains(`alert-severity-${level}`));
+            for (const level of [0, 1, 2]) callout.classList.toggle(`alert-severity-${level}`, marker.classList.contains(`alert-severity-${level}`));
             const copy = label.cloneNode(true);
             callout.append(copy);
             callout.addEventListener("click", () => marker.click());
@@ -997,7 +1000,10 @@
         "Low on Gas": "is low on fuel",
         "Late by +2 hour": "is more than 2 hours late",
         "Late by +4 hour": "is more than 4 hours late",
+        "Hijacking": "is reporting a hijacking",
+        "Sick Passenger": "has a sick passenger",
       };
+      const isEmergency = data => data.severity === 0 || /hijack|sick[ _]passenger/i.test(data.reason || "");
 
       function describeMessage(content) {
         let data;
@@ -1012,10 +1018,13 @@
         const say = (title, detail, tone = "", routine = false) => ({ title, detail, tone, routine, time });
 
         switch (data.type) {
+          case "EMERGENCY":
           case "CONFLICT":
-            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, "Conflict reported", "urgent");
+            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, data.type === "EMERGENCY" || isEmergency(data) ? "Emergency" : "Conflict reported", "urgent");
+          case "EMERGENCY_RESOLVED":
+            return say(`${plane} emergency cleared`, data.reason, "good");
           case "CONFLICT_RESOLVED":
-            return say(`${plane} conflict cleared`,
+            return say(`${plane} ${isEmergency(data) ? "emergency" : "conflict"} cleared`,
               data.queue_position ? `Number ${data.queue_position} in line` : data.reason, "good");
           case "UNSAFE_SEPARATION":
             return say(`${plane} and ${data.other_aircraft_id} are too close`,
