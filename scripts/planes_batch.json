@@ -1,0 +1,16 @@
+[
+  {
+    "aircraft_id": "{{A2_ID}}",
+    "latitude": {{LAT_1}},
+    "longitude": {{LON_1}},
+    "altitude": {{ALT_1}},
+    "status": "Landing"
+  },
+  {
+    "aircraft_id": "{{A3_ID}}",
+    "latitude": {{LAT_2}},
+    "longitude": {{LON_2}},
+    "altitude": {{ALT_2}},
+    "status": "Departing"
+  }
+]

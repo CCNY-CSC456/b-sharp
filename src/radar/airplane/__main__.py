@@ -102,16 +102,16 @@ def final_parser() -> argparse.ArgumentParser:
     dummy_three = subparsers_action.add_parser(
         "dummy-three", help="third dummy command with nested subcommands"
     )
-    nested_subparsers = dummy_five.add_subparsers(
+    nested_subparsers = dummy_three.add_subparsers(
         dest="dummy_three_subcommand", required=True
     )
 
     # see, basically same format as commands above
-    sub_alpha = nested_subparsers.add_parser("alpha", help="First subcommand of dummy-five")
+    sub_alpha = nested_subparsers.add_parser("alpha", help="First subcommand of dummy-three")
     sub_alpha.add_argument("target", nargs="?", help="Optional target argument")
     sub_alpha.set_defaults(func=_dummy_handler)
 
-    sub_beta = nested_subparsers.add_parser("beta", help="Second subcommand of dummy-five")
+    sub_beta = nested_subparsers.add_parser("beta", help="Second subcommand of dummy-three")
     sub_beta.add_argument("--count", type=int, default=1, help="Repeat count")
     sub_beta.set_defaults(func=_dummy_handler)
 
