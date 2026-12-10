@@ -113,7 +113,7 @@ def main() -> None:
     parser.add_argument(
         "--radial-step-nm",
         type=float,
-        default=0.005,
+        default=0.5,
         help="Inward distance step per tick in NM (spiral mode)",
     )
     parser.add_argument(
@@ -125,7 +125,7 @@ def main() -> None:
     parser.add_argument(
         "--landing-threshold-nm",
         type=float,
-        default=1.0,
+        default=9.0,
         help="Distance in NM inside which landing is requested (spiral mode)",
     )
     parser.add_argument("--interval", type=float, default=1.0, help="Seconds between steps")
