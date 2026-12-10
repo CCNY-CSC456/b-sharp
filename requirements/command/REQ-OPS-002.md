@@ -16,3 +16,4 @@ The Command dashboard shall send and receive messages using Tower's existing mes
 - A send failure shows a useful error and preserves the unsent text.
 - A messaging database failure returns HTTP 503, and the airport dashboard remains usable.
 - Reuse Tower's existing send route and message store; no separate Command message database or schema is introduced. Command reads its history without consuming messages, including entries marked `command-READ` by Tower's proposed reader.
+- Tower's data messages are shown as plain sentences with a red (urgent), yellow (waiting) or green (all good) dot and a legend. Routine position and free runway updates stay hidden until the operator chooses Show all. Typed notes and unrecognized messages are shown as sent.
