@@ -102,7 +102,7 @@ def final_parser() -> argparse.ArgumentParser:
     dummy_three = subparsers_action.add_parser(
         "dummy-three", help="third dummy command with nested subcommands"
     )
-    nested_subparsers = dummy_five.add_subparsers(
+    nested_subparsers = dummy_three.add_subparsers(
         dest="dummy_three_subcommand", required=True
     )
 
