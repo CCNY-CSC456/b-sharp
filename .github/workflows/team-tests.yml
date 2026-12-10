@@ -37,6 +37,8 @@ jobs:
               \( -name "*.ts" \
                  -o -name "*.tsx" \
                  -o -name "*.js" \
+                 -o -name "*.mjs" \
+                 -o -name "*.cjs" \
                  -o -name "*.jsx" \) \
               | grep -q .; then
             javascript=true
@@ -66,15 +68,19 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ hashFiles('package-lock.json', 'npm-shrinkwrap.json') != '' && 'npm' || '' }}
 
       - name: Install Node dependencies
-        if: steps.detect.outputs.javascript == 'true'
+        if: steps.detect.outputs.javascript == 'true' && hashFiles('package.json') != ''
         run: npm ci
 
       - name: Run TypeScript / JavaScript tests
-        if: steps.detect.outputs.javascript == 'true'
+        if: steps.detect.outputs.javascript == 'true' && hashFiles('package.json') != ''
         run: npm test -- --runInBand tests/${{ inputs.subsystem }}
+
+      - name: Run dependency-free JavaScript tests
+        if: steps.detect.outputs.javascript == 'true' && hashFiles('package.json') == ''
+        run: node --test "tests/${{ inputs.subsystem }}/**/*.test.*js"
 
       # --------------------------------------------------
       # Python / pytest

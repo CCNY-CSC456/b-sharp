@@ -106,6 +106,10 @@ python -m pytest tests/command
 bash scripts/validate-requirements.sh command
 ```
 
+The dashboard runs with Python 3.12. Its browser audio tests use Node.js 22's
+built-in test runner. Run them from the repository root with
+`node --test tests/command/alert-controls.test.cjs`.
+
 Tests use temporary databases and do not change your local messages. CI installs pytest and runs these checks for Command changes.
 
 ### Remaining Tower contracts
