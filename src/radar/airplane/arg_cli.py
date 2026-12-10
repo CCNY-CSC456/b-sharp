@@ -476,19 +476,9 @@ def _invoke_spec(conn, args: argparse.Namespace, spec: CommandSpec) -> None:
 #
 #     return parser
 
-def register_shim_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
-    """Attach the `shim` command group and all `CommandSpec` subcommands."""
-    shim_parser = subparsers.add_parser(
-        "shim",
-        help="Airplane and conflict CLI commands",
-    )
-    plane_subparsers = shim_parser.add_subparsers(
-        dest="airplane_command",
-        required=True,
-    )
-
+def _attach_command_specs(subparsers: argparse._SubParsersAction) -> None:
     for spec in COMMAND_SPECS:
-        sub = plane_subparsers.add_parser(spec.name, help=spec.help)
+        sub = subparsers.add_parser(spec.name, help=spec.help)
         if spec.params:
             add_common_flags(sub)
         for p in spec.params:
@@ -510,6 +500,17 @@ def register_shim_parser(subparsers: argparse._SubParsersAction) -> argparse.Arg
 
         sub.set_defaults(func=lambda conn, a, s=spec: _invoke_spec(conn, a, s))
 
+def register_shim_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
+    """Attach the `shim` command group and all `CommandSpec` subcommands."""
+    shim_parser = subparsers.add_parser(
+        "shim",
+        help="Airplane and conflict CLI commands",
+    )
+    plane_subparsers = shim_parser.add_subparsers(
+        dest="airplane_command",
+        required=True,
+    )
+    _attach_command_specs(plane_subparsers)
     return shim_parser
 
 def build_parser() -> argparse.ArgumentParser:
@@ -524,6 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     subparsers = parser.add_subparsers(dest="command", required=True)
+    _attach_command_specs(subparsers)
     register_shim_parser(subparsers)
     return parser
 

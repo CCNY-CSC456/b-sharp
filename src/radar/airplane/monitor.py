@@ -44,8 +44,7 @@ def run(conn, get=read_radar_inbox, send=send_to_tower, clock=now, sleep=time.sl
             for line in tick(conn, get=get, send=send, clock=clock):
                 out(f"[{clock():%H:%M:%S}] {line}")
             done += 1
-            if ticks is None or done < ticks:
-                sleep(interval)
+            sleep(interval)
     except KeyboardInterrupt:
         pass
     out("Radar stopped.")
