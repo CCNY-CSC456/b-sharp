@@ -1,4 +1,4 @@
-# REQ-TOW-014, REQ-TOW-015, REQ-TOW-016
+# REQ-TOW-014, REQ-TOW-015, REQ-TOW-016, REQ-TOW-017
 # scheduler.py — one tower cycle: separation, a saved first-come-first-served runway queue, and radar's conflicts.
 #
 # Each cycle, in order:
@@ -6,6 +6,8 @@
 #   2. LANDED / PARKED / DEPARTED (the plane leaves the queue; PARKED and DEPARTED free its runway),
 #   3. new runway requests join the back of the queue, oldest request first,
 #   4. radar's CONFLICT messages move a queued plane up (Late by +2 hour: 1, Late by +4 hour: 2, Low on Gas: 3),
+#      and radar's EMERGENCY messages (Hijacking, Sick Passenger) move a plane waiting to land to the top of the
+#      queue, behind earlier emergencies; a conflict never moves a plane above one (REQ-TOW-017),
 #   5. the queue is worked through in order: a free runway -> RUNWAY_ASSIGNED; none -> the plane waits
 #      (radar and command are told NO_RUNWAY once); a request that doesn't fit the plane's phase -> REQUEST_REFUSED;
 #      a plane asking to land from outside the landing zone waits until it is inside it (radar and command are
@@ -78,7 +80,13 @@ from src.tower.module.constants import (
 
     PENDING, RESOLVED,
 
-    CONFLICT_SPOTS
+    CONFLICT_SPOTS,
+
+# --- REQ-TOW-017: emergencies ---
+    EMERGENCY,
+    EMERGENCY_REASONS,
+    EMERGENCY_RESOLVED,
+    EMERGENCY_SEVERITY,
 )
 
 from src.tower.airport.separation import SeparationPass
@@ -108,11 +116,12 @@ class CycleSummary:
 
 
 def conflict_streaks(inbox: List[Dict[str, Any]]) -> Tuple[List[Tuple[str, str, str]], Set[Tuple[str, str, str]]]:
-    """Radar's CONFLICT messages grouped into conflicts, in the order radar first reported them.
+    """Radar's CONFLICT and EMERGENCY messages grouped into conflicts, in the order radar first reported them.
 
     Radar repeats a conflict every second with a new timestamp, so a conflict is (aircraft_id, reason,
     timestamp of its FIRST message). Repeats of the same plane + reason are the same conflict, until the plane
     departs; after that the same reason is a new conflict (a new flight).
+    An emergency (REQ-TOW-017) is grouped the same way; its reason (Hijacking, Sick Passenger) tells it apart.
     Returns (every conflict, the ones from each plane's current flight).
     """
     current: Dict[Tuple[str, str], str] = {}
@@ -126,7 +135,8 @@ def conflict_streaks(inbox: List[Dict[str, Any]]) -> Tuple[List[Tuple[str, str, 
         aircraft_id, kind = data["aircraft_id"], data.get("type")
         if kind == DEPARTED:
             current = {key: ts for key, ts in current.items() if key[0] != aircraft_id}
-        elif kind == CONFLICT and data.get("reason") in CONFLICT_SPOTS:
+        elif (kind == CONFLICT and data.get("reason") in CONFLICT_SPOTS) or \
+                (kind == EMERGENCY and data.get("reason") in EMERGENCY_REASONS):
             key = (aircraft_id, data["reason"])
             if key not in current:
                 current[key] = data.get("timestamp") or ""
@@ -187,15 +197,38 @@ class TowerScheduler:
     def _queue_index(self, aircraft_id: str) -> Optional[int]:
         return next((i for i, item in enumerate(self.request_queue) if item.aircraft_id == aircraft_id), None)
 
-    def _shift_plane_up(self, aircraft_id: str, spots: int) -> None:
-        if spots <= 0:
+    def _shift_plane_up(self, aircraft_id: str, spots: int, at_top: Set[str]) -> None:
+        """Move a plane up `spots` places, but never above a plane at the top for an emergency (REQ-TOW-017)."""
+        if spots <= 0 or aircraft_id in at_top:
             return
         idx = self._queue_index(aircraft_id)
         if idx is None:
             return
         item = self.request_queue.pop(idx)
-        target_idx = max(0, idx - spots)
+        emergencies_ahead = sum(1 for q in self.request_queue[:idx] if q.aircraft_id in at_top)
+        target_idx = max(emergencies_ahead, idx - spots)
         self.request_queue.insert(target_idx, item)
+
+    # --- emergencies (REQ-TOW-017) ---
+
+    def _waiting_to_land(self, aircraft_id: str) -> bool:
+        idx = self._queue_index(aircraft_id)
+        return idx is not None and self.request_queue[idx].req_type == REQUEST_LANDING
+
+    def _planes_at_top(self, current: Set[Tuple[str, str, str]]) -> Set[str]:
+        """Planes waiting to land that tower already moved to the top for an emergency on this flight."""
+        return {c["aircraft_id"] for c in get_conflicts(self.conn, self.airport_id)
+                if c["reason"] in EMERGENCY_REASONS and c["status"] == RESOLVED
+                and (c["aircraft_id"], c["reason"], c["first_reported_at"]) in current
+                and self._waiting_to_land(c["aircraft_id"])}
+
+    def _move_to_top(self, aircraft_id: str, at_top: Set[str]) -> None:
+        """Put the plane first in the queue, behind the planes already there for an emergency."""
+        if aircraft_id in at_top:
+            return  # a second emergency for the same plane: it is already at the top
+        item = self.request_queue.pop(self._queue_index(aircraft_id))
+        self.request_queue.insert(sum(1 for q in self.request_queue if q.aircraft_id in at_top), item)
+        at_top.add(aircraft_id)
 
     # --- conflicts (REQ-TOW-015) ---
 
@@ -210,7 +243,8 @@ class TowerScheduler:
         for aircraft_id, reason, first_ts in streaks:
             if (aircraft_id, reason, first_ts) not in current:
                 continue  # from an earlier flight of this plane
-            spots = self.spot_shifts[reason]
+            emergency = reason in EMERGENCY_REASONS
+            spots = 0 if emergency else self.spot_shifts[reason]  # an emergency goes to the top instead
             if reason in LATE_REASONS:
                 already = late_level.get(aircraft_id, 0)
                 late_level[aircraft_id] = max(already, spots)
@@ -219,39 +253,55 @@ class TowerScheduler:
                 continue
             conflict_id = open_conflict(self.conn, self.airport_id, aircraft_id, reason, first_ts, spots)
             enqueue_response(self.conn, self.airport_id, "command", {
-                "type": CONFLICT, "conflict_id": conflict_id, "severity": CONFLICT_SEVERITY,
+                "type": CONFLICT, "conflict_id": conflict_id,
+                "severity": EMERGENCY_SEVERITY if emergency else CONFLICT_SEVERITY,
                 "aircraft_id": aircraft_id, "reason": reason, "timestamp": first_ts,
             })
             self.conflict_changes.append({"conflict_id": conflict_id, "aircraft_id": aircraft_id, "reason": reason,
-                                          "spots": spots, "status": PENDING})
+                                          "spots": spots, "status": PENDING, "emergency": emergency})
         return current
 
     def _apply_conflicts(self, current: Set[Tuple[str, str, str]]) -> None:
         """Move each queued plane up for its pending conflicts, and resolve them.
 
-        A plane that already holds a runway, or has departed, has nothing to move: resolved as it is.
-        A plane that hasn't asked for a runway yet stays PENDING until it joins the queue.
+        An emergency moves a plane waiting to land to the top of the queue, behind earlier emergencies
+        (a plane queued to take off is not moved). A plane that already holds a runway, or has departed, has nothing
+        to move: resolved as it is. A plane that hasn't asked for a runway yet stays PENDING until it joins the queue.
         """
+        at_top = self._planes_at_top(current)
         for conflict in get_conflicts(self.conn, self.airport_id):
             if conflict["status"] != PENDING:
                 continue
             aircraft_id = conflict["aircraft_id"]
+            emergency = conflict["reason"] in EMERGENCY_REASONS
             in_queue = self._queue_index(aircraft_id) is not None
             holds_runway = get_assigned_runway(self.conn, self.airport_id, aircraft_id) is not None
             left = (aircraft_id, conflict["reason"], conflict["first_reported_at"]) not in current
             if not (in_queue or holds_runway or left):
                 continue
-            self._shift_plane_up(aircraft_id, conflict["spots"] if in_queue else 0)
             if not resolve_conflict(self.conn, self.airport_id, conflict["conflict_id"]):
                 continue
+            if emergency:
+                if self._waiting_to_land(aircraft_id):
+                    self._move_to_top(aircraft_id, at_top)
+            else:
+                self._shift_plane_up(aircraft_id, conflict["spots"] if in_queue else 0, at_top)
             position = self._queue_index(aircraft_id)
             resolved = {"type": CONFLICT_RESOLVED, "conflict_id": conflict["conflict_id"],
                         "aircraft_id": aircraft_id, "reason": conflict["reason"],
                         "queue_position": None if position is None else position + 1, "timestamp": now()}
-            enqueue_response(self.conn, self.airport_id, "radar", resolved)
-            enqueue_response(self.conn, self.airport_id, "command", {**resolved, "severity": CONFLICT_SEVERITY})
+            if emergency:
+                # radar's REQ-RAD-022 names it EMERGENCY_RESOLVED / emergency_id; command keeps the conflict names.
+                enqueue_response(self.conn, self.airport_id, "radar", {
+                    "type": EMERGENCY_RESOLVED, "emergency_id": conflict["conflict_id"], "aircraft_id": aircraft_id,
+                    "reason": conflict["reason"], "queue_position": resolved["queue_position"],
+                    "timestamp": resolved["timestamp"]})
+            else:
+                enqueue_response(self.conn, self.airport_id, "radar", resolved)
+            enqueue_response(self.conn, self.airport_id, "command",
+                             {**resolved, "severity": EMERGENCY_SEVERITY if emergency else CONFLICT_SEVERITY})
             self.conflict_changes.append({**resolved, "spots": conflict["spots"] if in_queue else 0,
-                                          "status": RESOLVED})
+                                          "status": RESOLVED, "emergency": emergency})
 
     # --- runway requests ---
 

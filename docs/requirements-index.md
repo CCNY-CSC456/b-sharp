@@ -32,3 +32,4 @@
 | REQ-RAD-021 | Radar | Airplane Status Transitions (Flight, Landing, Parked, Departing) | src/radar/airplane/status.py, src/radar/airplane/runway_delay.py, src/radar/airplane/runway_requests.py | tests/radar/test_status_transitions.py, tests/radar/test_runway_delay.py | |
 | REQ-RAD-022 | Radar | Emergency Signals to Tower (Hijacking, Sick Passenger) | src/radar/airplane/emergencies.py, src/radar/airplane/monitor.py, src/radar/airplane/arg_cli.py | tests/radar/test_emergencies.py | |
 | REQ-TOW-016 | Tower | Land Only Over or Near the Airport | src/tower/airport/coordinates.py, src/tower/airport/scheduler.py, src/tower/airport/airport_repo.py | tests/tower/test_landing_zone.py | |
+| REQ-TOW-017 | Tower | Emergencies Go to the Top of the Landing Queue | src/tower/airport/scheduler.py, src/tower/module/constants.py, src/tower/airport/__main__.py | tests/tower/test_emergencies.py | |
