@@ -305,7 +305,26 @@
           <div><h2 id="alerts-title">R2 · Tower alerts</h2><p id="alert-summary" class="source-note" role="status">Loading Tower alerts…</p></div>
           <div class="alert-actions"><button id="sound-toggle" class="alert-button" type="button" aria-pressed="true">Mute alert sounds</button><button id="sound-test" class="alert-button" type="button">Test sound</button><button id="alerts-refresh" class="alert-button" type="button">Refresh now</button></div>
         </div>
-        <p id="sound-note" class="source-note">Sound on · click anywhere to allow audio · one tone per 10 new incidents. Repeated reports update the same alert.</p>
+        <p id="sound-note" class="source-note"></p>
+        <details><summary>Alert settings</summary>
+          <div class="alert-actions">
+            <label>Repeat active alert sound
+              <select id="alert-reminder">
+                <option value="2000">Every 2 seconds</option>
+                <option value="5000" selected>Every 5 seconds</option>
+                <option value="10000">Every 10 seconds</option>
+              </select>
+            </label>
+            <label>Refresh dashboard
+              <select id="dashboard-refresh">
+                <option value="500">Every 0.5 seconds</option>
+                <option value="1000" selected>Every second</option>
+                <option value="2000">Every 2 seconds</option>
+              </select>
+            </label>
+          </div>
+        </details>
+        <p id="brief-alert" class="source-note" role="status" hidden></p>
         <p class="source-note">Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
         <p id="alerts-error" class="degraded-message" role="alert" hidden></p>
         <ul id="alert-list" class="alert-list" aria-label="Active Tower alerts"></ul>
@@ -375,6 +394,7 @@
 
     </main>
 
+    <script src="/command/alert-controls.js"></script>
     <script>
       const systemStatus = document.getElementById("system-status");
       const systemStatusText = document.getElementById("system-status-text");
@@ -390,12 +410,6 @@
       let lastAlertSnapshot = null;
 
       // REQ-OPS-007: Tower owns alert state; Command displays it.
-      let audioContext = null;
-      let soundEnabled = true;
-      let observedOpenings = null;
-      let newIncidentCount = 0;
-      let SOUND_EVERY = 10; // Default; /api/alerts supplies the configured threshold.
-
       function alertTitle(alert) { return alert.type === "separation" ? "Unsafe separation" : "Conflict"; }
       function alertState(alert) {
         return ({ waiting: "Waiting for a safe destination", instructed: "Move instructed · awaiting Tower resolution", active: "Awaiting Tower resolution", resolved: "Cleared by Tower" })[alert.status];
@@ -405,55 +419,6 @@
         const levels = ids.flatMap(id => alertsForAircraft(id).map(a => a.severity));
         return levels.length ? ` alert-severity-${Math.min(...levels)}` : "";
       }
-      function soundNote() {
-        document.getElementById("sound-toggle").textContent = soundEnabled ? "Mute alert sounds" : "Enable alert sounds";
-        document.getElementById("sound-toggle").setAttribute("aria-pressed", String(soundEnabled));
-        document.getElementById("sound-note").textContent = `Sound ${soundEnabled ? (audioContext?.state === "running" ? "on" : "on · click anywhere to allow audio") : "off"} · one tone per ${SOUND_EVERY} new incidents · ${newIncidentCount % SOUND_EVERY}/${SOUND_EVERY} toward next tone. Repeated reports do not count again.`;
-      }
-      async function prepareAudio() {
-        const Audio = window.AudioContext || window.webkitAudioContext;
-        if (!Audio) throw new Error("Audio unavailable");
-        if (!audioContext) audioContext = new Audio();
-        await audioContext.resume();
-        if (audioContext.state !== "running") throw new Error("Audio blocked");
-      }
-      function playAlertTone() {
-        if (!audioContext || audioContext.state !== "running") return false;
-        const start = audioContext.currentTime;
-        const oscillator = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        oscillator.frequency.setValueAtTime(660, start);
-        oscillator.frequency.setValueAtTime(880, start + .12);
-        gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(.12, start + .02);
-        gain.gain.setValueAtTime(.12, start + .22);
-        gain.gain.linearRampToValueAtTime(0, start + .3);
-        oscillator.connect(gain); gain.connect(audioContext.destination);
-        oscillator.start(start); oscillator.stop(start + .31);
-        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
-        return true;
-      }
-      async function soundAction(testOnly) {
-        try {
-          if (!testOnly && soundEnabled) { soundEnabled = false; soundNote(); return; }
-          await prepareAudio();
-          if (testOnly) playAlertTone(); else soundEnabled = true;
-          soundNote();
-        } catch {
-          soundNote();
-          document.getElementById("sound-note").textContent = "Sound unavailable or blocked by the browser. Visual alerts remain active; try Test sound again.";
-        }
-      }
-      // Browsers allow audio after a user gesture; the preference starts enabled.
-      async function unlockAlertAudio() {
-        if (!soundEnabled || audioContext?.state === "running") return;
-        try { await prepareAudio(); } catch { /* Keep the preference; allow another gesture to retry. */ }
-        soundNote();
-      }
-      document.addEventListener("pointerdown", unlockAlertAudio);
-      document.addEventListener("keydown", unlockAlertAudio);
-      document.getElementById("sound-toggle").addEventListener("click", () => soundAction(false));
-      document.getElementById("sound-test").addEventListener("click", () => soundAction(true));
       document.getElementById("alerts-refresh").addEventListener("click", () => refreshDashboard());
 
       function alertButton(label, key, action) {
@@ -518,23 +483,11 @@
           document.getElementById("alert-summary").textContent = lastAlertSnapshot ? "Alert feed unavailable · last received state" : "Alert feed unavailable";
           return;
         }
-        if (Number.isInteger(snapshot.sound_every) && snapshot.sound_every > 0 && snapshot.sound_every !== SOUND_EVERY) {
-          SOUND_EVERY = snapshot.sound_every;
-          newIncidentCount = 0;
-          observedOpenings = null;
-        }
         error.hidden = snapshot.ignored_alert_count === 0;
         error.textContent = `${snapshot.ignored_alert_count} alert message(s) could not be matched safely. Check the Tower message format.`;
-        if (observedOpenings !== null && snapshot.opened_count >= observedOpenings) {
-          const before = Math.floor(newIncidentCount / SOUND_EVERY);
-          newIncidentCount += snapshot.opened_count - observedOpenings;
-          if (soundEnabled && Math.floor(newIncidentCount / SOUND_EVERY) > before) playAlertTone();
-        } else if (observedOpenings !== null) newIncidentCount = 0;
-        observedOpenings = snapshot.opened_count;
         lastAlertSnapshot = snapshot;
         const severe = snapshot.active.filter(a => a.severity === 1).length;
         document.getElementById("alert-summary").textContent = `${snapshot.active.length} active · ${severe} severity 1 · ${snapshot.active.length - severe} severity 2 · Tower-reported state`;
-        soundNote();
       }
 
       async function getJson(url) {
@@ -1058,6 +1011,7 @@
         }
         renderAlerts();
         renderAircraft();
+        notifyTowerAlerts(snapshot);
       }
 
       async function pollFeed(feed) {
@@ -1119,8 +1073,8 @@
         }
       });
 
+      const notifyTowerAlerts = setupAlertControls(refreshDashboard);
       refreshDashboard();
-      window.setInterval(refreshDashboard, 1000);
     </script>
   </body>
 </html>

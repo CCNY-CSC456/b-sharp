@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from src.command.incidents import add_freshness
 from src.command.airport import get_airport_state
@@ -56,6 +56,12 @@ def dashboard():
     """Serve the airport and Tower messaging dashboard."""
     page = Path(__file__).with_name("dashboard.html")
     return page.read_text(encoding="utf-8")
+
+
+@app.get("/command/alert-controls.js", response_class=FileResponse)
+def alert_controls():
+    """REQ-OPS-007: alert audio and browser refresh controls."""
+    return FileResponse(Path(__file__).with_name("alert-controls.js"), media_type="text/javascript")
 
 
 @app.get("/api/airport")

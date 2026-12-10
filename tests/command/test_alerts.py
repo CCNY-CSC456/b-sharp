@@ -110,20 +110,27 @@ def test_real_tower_separation_open_and_resolved(message_db):
     conn.close()
 
 
-def test_api_and_configured_sound_threshold(message_db, monkeypatch):
-    monkeypatch.setenv('COMMAND_ALERT_SOUND_EVERY', '3')
-    db.save_message('tower', 'command', json.dumps(opening()))
+def test_brief_conflict_keeps_opening_id_and_resolution_in_same_snapshot(message_db):
     with TestClient(app) as client:
-        result = client.get('/api/alerts')
-        assert result.status_code == 200
-        assert result.json()['sound_every'] == 3
-        assert len(result.json()['active']) == 1
+        before = client.get('/api/alerts').json()
+        reported = dict(type='CONFLICT', conflict_id='A1-delay', aircraft_id='A1')
+        db.save_message('tower', 'command', json.dumps(reported))
+        db.save_message('tower', 'command', json.dumps({**reported, 'type': 'CONFLICT_RESOLVED'}))
+        after = client.get('/api/alerts').json()
+        assert after['active'] == []
+        alert, = after['recent']
+        assert alert['aircraft_ids'] == ['A1']
+        assert before['latest_message_id'] < alert['opened_message_id'] < alert['last_message_id']
+        assert after['latest_message_id'] == alert['last_message_id']
 
 
-@pytest.mark.parametrize('value', ['0', '-1', 'bad', '1001'])
-def test_invalid_sound_setting_uses_default(message_db, monkeypatch, value):
-    monkeypatch.setenv('COMMAND_ALERT_SOUND_EVERY', value)
-    assert get_alert_snapshot()['sound_every'] == 10
+def test_dashboard_loads_alert_controls(message_db):
+    with TestClient(app) as client:
+        assert 'src="/command/alert-controls.js"' in client.get('/').text
+        controls = client.get('/command/alert-controls.js')
+        assert controls.status_code == 200
+        assert 'javascript' in controls.headers['content-type']
+        assert 'setupAlertControls' in controls.text
 
 
 def test_missing_database_returns_503_without_creating_it(tmp_path, monkeypatch):

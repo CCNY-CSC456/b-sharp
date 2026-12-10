@@ -24,6 +24,9 @@ async function run(page) {
   await page.route("http://command.test/**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") return route.fulfill({contentType: "text/html", body: html});
+    if (url.pathname === "/command/alert-controls.js") return route.fulfill({
+      contentType: "text/javascript", path: path.join(__dirname, "../../src/command/alert-controls.js")
+    });
     if (url.pathname === "/api/aircraft") {
       if (holdRadar) { heldRoute = route; return; }
       if (offline) return route.fulfill({status: 503, body: "offline"});
