@@ -6,11 +6,12 @@ latest-100 window moves on. Display policy belongs to Command; Tower owns resolu
 from contextlib import closing
 import json
 import math
-import os
 from pathlib import Path
 import sqlite3
 
 from src.tower.messaging import db
+
+ALERT_HISTORY_SQL = (Path(__file__).parent / 'sql' / 'tower_alert_history.sql').read_text(encoding='utf-8')
 
 TYPES = {
     'UNSAFE_SEPARATION': ('separation', 1, False),
@@ -95,14 +96,4 @@ def project_alerts(rows):
 def get_alert_snapshot():
     path = Path(db.DB).expanduser().resolve()
     with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=1)) as conn:
-        rows = conn.execute("SELECT rowid, content FROM messages WHERE sender = 'tower' "
-                            "AND recipient IN ('command', 'command-READ') ORDER BY rowid")
-        snapshot = project_alerts(rows)
-    try:
-        sound_every = int(os.environ.get('COMMAND_ALERT_SOUND_EVERY', '10'))
-        if not 1 <= sound_every <= 1000:
-            raise ValueError
-    except ValueError:
-        sound_every = 10
-    snapshot['sound_every'] = sound_every
-    return snapshot
+        return project_alerts(conn.execute(ALERT_HISTORY_SQL))

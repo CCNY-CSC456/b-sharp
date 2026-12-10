@@ -46,7 +46,7 @@ from another directory. Tower's existing message service still resolves
 - Tower stores perimeter as a single number without specifying a unit. Command shows the value as-is and makes no conversion or geographic-scale claim.
 - Tower's record timestamps are displayed exactly as supplied. `assigned_at` is labeled "Assigned", not "Updated", because the proposed Tower implementation does not refresh it on a phase change. No `Z` is appended to timestamps with an unspecified timezone. A separate `observed_at` value records Command's read time in UTC; a successful read is not proof that the Tower process is running.
 - A Command inbox and send form backed by the existing `messages.db`. Sending still uses Tower's `POST /messages`; the browser reads Command's non-consuming `/api/command-messages` history snapshot. It includes both unread `command` and consumed `command-READ` entries, without changing their recipients. The latest 100 are returned and the page shows the latest 12.
-- One-second refreshes with bounded reads and at most one request per feed. Airport or Radar failures leave the last snapshot visibly stale, or show an initial unavailable state. Recovery replaces it with the current state. Messaging failures remain independent.
+- Configurable refreshes (one second by default) with bounded reads and at most one request per feed. Airport or Radar failures leave the last snapshot visibly stale, or show an initial unavailable state. Recovery replaces it with the current state. Messaging failures remain independent.
 
 ### Aircraft coordinates
 
@@ -89,7 +89,7 @@ In a second terminal, activate the same environment and run from the same reposi
 python -m src.tower.messaging send
 ```
 
-Enter `tower` for sender, `command` for recipient, then a message. The dashboard polls for it every second.
+Enter `tower` for sender, `command` for recipient, then a message. The dashboard polls for it every second by default.
 Send a reply from the dashboard, then run:
 
 ```bash
@@ -118,6 +118,6 @@ run Tower's request processor or advance the simulation.
 
 ## R2 alerts (REQ-OPS-007)
 
-The dashboard includes Tower alerts, severity-ranked aircraft highlighting, View Aircraft, Contact Tower, and configurable sound throttling. See [dashboard startup](../../README.md#open-the-command-dashboard) for Windows/Mac commands
+The dashboard includes Tower alerts, severity-ranked aircraft highlighting, View Aircraft, Contact Tower, and adjustable reminders for active alerts. See [dashboard startup](../../README.md#open-the-command-dashboard) for Windows/Mac commands
 and [REQ-OPS-007](REQ-OPS-007.md) for the alert message contract and sound settings. Existing R1 database
 access is retained for this demo; the relay-only migration and latency enforcement are deferred.

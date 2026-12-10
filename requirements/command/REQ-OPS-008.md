@@ -2,7 +2,7 @@
 
 Command keeps the unified dashboard visible during partial outages, identifies affected data and guides the operator through recovery.
 
-- The four existing reads start independently every second. Each feed has at most one outstanding request and a two-second timeout. A delayed feed does not gate the rendering or next poll of a healthy feed.
+- The four existing reads start independently every second by default. The operator can change the refresh interval in Alert settings. Each feed has at most one outstanding request and a two-second timeout. A delayed feed does not gate the rendering or next poll of a healthy feed.
 - The current tab retains its last successful runway, aircraft, inbox and alert data on a read failure. Cold starts show unavailable data until a read succeeds. Feed details distinguish Command's read time from the original record times. A readable, empty inbox is valid.
 - Command warns about overdue non-parked aircraft records using Radar's stored timestamp. The default local warning threshold is 15 seconds, configurable with a positive whole number in COMMAND_STALE_SECONDS. Legacy timestamps use the shared host's local time. Invalid or future timestamps show an unverified time. Parked records do not require periodic updates. A successful database read alone cannot clear an overdue record.
 - Active incidents identify the feed or aircraft, the first observation and a response. A recurring failed poll updates one incident. Healthy reads automatically replace stale data. A successful read does not clear a failed outbound message, which requires a successful send. The ten most recent recoveries or closures stay visible for the tab session.
