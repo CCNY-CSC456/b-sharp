@@ -14,6 +14,8 @@ from src.tower.messaging import db
 ALERT_HISTORY_SQL = (Path(__file__).parent / 'sql' / 'tower_alert_history.sql').read_text(encoding='utf-8')
 
 TYPES = {
+    'EMERGENCY': ('emergency', 0, False),
+    'EMERGENCY_RESOLVED': ('emergency', 0, True),
     'UNSAFE_SEPARATION': ('separation', 1, False),
     'UNSAFE_SEPARATION_RESOLVED': ('separation', 1, True),
     'CONFLICT': ('conflict', 2, False),
@@ -50,7 +52,7 @@ def destination(event):
 def project_alerts(rows):
     """Rows are (message_id, JSON content) in arrival order. Same ID updates one incident.
 
-    Conflicts use conflict_id; separations use separation_id. The producer must
+    Conflicts use conflict_id; separations use separation_id; emergencies use emergency_id. The producer must
     use a new ID for a new incident. Never guess which incident a resolution clears.
     """
     incidents = {}
@@ -70,7 +72,7 @@ def project_alerts(rows):
             continue
         family, severity, resolved = TYPES[kind]
         aircraft_id = identifier(event.get('aircraft_id'))
-        incident_id = identifier(event.get('separation_id' if family == 'separation' else 'conflict_id'))
+        incident_id = identifier(event.get(family + '_id'))
         reason = text_field(event, 'reason')
         if family == 'conflict' and is_emergency(event, reason):
             severity = 0

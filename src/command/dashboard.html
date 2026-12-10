@@ -1000,7 +1000,10 @@
         "Low on Gas": "is low on fuel",
         "Late by +2 hour": "is more than 2 hours late",
         "Late by +4 hour": "is more than 4 hours late",
+        "Hijacking": "is reporting a hijacking",
+        "Sick Passenger": "has a sick passenger",
       };
+      const isEmergency = data => data.severity === 0 || /hijack|sick[ _]passenger/i.test(data.reason || "");
 
       function describeMessage(content) {
         let data;
@@ -1015,10 +1018,13 @@
         const say = (title, detail, tone = "", routine = false) => ({ title, detail, tone, routine, time });
 
         switch (data.type) {
+          case "EMERGENCY":
           case "CONFLICT":
-            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, "Conflict reported", "urgent");
+            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, data.type === "EMERGENCY" || isEmergency(data) ? "Emergency" : "Conflict reported", "urgent");
+          case "EMERGENCY_RESOLVED":
+            return say(`${plane} emergency cleared`, data.reason, "good");
           case "CONFLICT_RESOLVED":
-            return say(`${plane} conflict cleared`,
+            return say(`${plane} ${isEmergency(data) ? "emergency" : "conflict"} cleared`,
               data.queue_position ? `Number ${data.queue_position} in line` : data.reason, "good");
           case "UNSAFE_SEPARATION":
             return say(`${plane} and ${data.other_aircraft_id} are too close`,
