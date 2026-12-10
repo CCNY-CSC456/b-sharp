@@ -8,5 +8,6 @@ Command keeps the unified dashboard visible during partial outages, identifies a
 - Active incidents identify the feed or aircraft, the first observation and a response. A recurring failed poll updates one incident. Healthy reads automatically replace stale data. A successful read does not clear a failed outbound message, which requires a successful send. The ten most recent recoveries or closures stay visible for the tab session.
 - A status request prepares a draft in the existing Tower message form. An existing draft is preserved. Only the operator sends it. R2 conflict/separation ranking, sounds and Tower-controlled resolutions continue independently.
 - Radar owns its reporting cadence, stream isolation and recovery. Tower owns emergency decisions. A locally overdue record is advisory. The combined system's under-three-second delivery target must be measured from producer event to browser display using the live teams' implementations.
+- The header shows a status light for Radar, Tower and Command: receiving, quiet, or can't read. The lights describe the data Command can read and do not prove that a team's program is running.
 
 API tests for record freshness, partial outages and recovery are in tests/command/test_incidents.py. Dashboard timing, outage and recovery checks are in tests/command/browser_incidents.cjs.

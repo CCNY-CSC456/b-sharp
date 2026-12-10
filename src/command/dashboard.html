@@ -71,6 +71,15 @@
 
       .topbar { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
 
+      /* REQ-OPS-008: team status lights. Each one also says its state in words. */
+      .team-lights { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 0 auto; padding: 0; list-style: none; }
+      .team-light { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+      .light { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+      .team-light.on .light { background: var(--available); box-shadow: 0 0 8px var(--available); }
+      .team-light.quiet .light { background: var(--warning); }
+      .team-light.down .light { background: var(--danger); }
+      .light-word { color: var(--muted); }
+
       .brand { display: flex; align-items: center; gap: 12px; color: var(--text-soft); font-size: 12px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
 
       .brand-mark { display: grid; place-items: center; width: 31px; height: 31px; border: 1px solid var(--accent); border-radius: 9px; color: var(--accent); font-size: 16px; }
@@ -284,6 +293,11 @@
     <main class="shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark" aria-hidden="true">⌖</span><span>Command Center</span></div>
+        <ul class="team-lights" aria-label="Team data status">
+          <li id="light-radar" class="team-light"><span class="light" aria-hidden="true"></span><strong>Radar</strong><span class="light-word">checking</span></li>
+          <li id="light-tower" class="team-light"><span class="light" aria-hidden="true"></span><strong>Tower</strong><span class="light-word">checking</span></li>
+          <li id="light-command" class="team-light"><span class="light" aria-hidden="true"></span><strong>Command</strong><span class="light-word">checking</span></li>
+        </ul>
         <div id="system-status" class="status-pill degraded" role="status" aria-live="polite">
           <span class="status-dot" aria-hidden="true"></span><span id="system-status-text">CONNECTING</span>
         </div>
@@ -997,7 +1011,46 @@
         }));
       }
 
+      // REQ-OPS-008: one light per team. It describes the data Command can read, not whether a program is running.
+      const TOWER_QUIET_MS = 15000;
+      function teamStates(seen) {
+        const light = (checked, failed, fresh) => !checked ? ["", "checking"]
+          : failed ? ["down", "can't read"] : fresh ? ["on", "receiving"] : ["quiet", "quiet"];
+        return {
+          radar: light(seen.radarChecked, seen.radarFailed, seen.radarFresh),
+          tower: light(seen.towerChecked, seen.towerFailed, seen.towerFresh),
+          command: !seen.anyChecked ? ["", "checking"] : seen.allFailed ? ["down", "can't reach"] : ["on", "online"],
+        };
+      }
+
+      let newestTowerMessage = null;
+      let towerHeardAt = null;
+      function renderTeamLights() {
+        const [airport, aircraft, inbox] = ["airport", "aircraft", "messages"].map(id => feeds.find(feed => feed.id === id));
+        if (inbox.checked && !inbox.failed) {
+          const newest = lastMessages.filter(message => message.sender === "tower").at(-1)?.message_id ?? 0;
+          if (newestTowerMessage !== null && newest > newestTowerMessage) towerHeardAt = Date.now();
+          newestTowerMessage = newest;
+        }
+        const states = teamStates({
+          radarChecked: aircraft.checked,
+          radarFailed: aircraft.failed,
+          radarFresh: Boolean(lastAircraftSnapshot?.aircraft.some(plane => plane.record_freshness === "recent")),
+          towerChecked: airport.checked && inbox.checked,
+          towerFailed: airport.failed || inbox.failed,
+          towerFresh: towerHeardAt !== null && Date.now() - towerHeardAt < TOWER_QUIET_MS,
+          anyChecked: feeds.some(feed => feed.checked),
+          allFailed: feeds.every(feed => feed.failed),
+        });
+        for (const [team, [state, word]] of Object.entries(states)) {
+          const node = document.getElementById(`light-${team}`);
+          node.className = `team-light ${state}`;
+          node.querySelector(".light-word").textContent = word;
+        }
+      }
+
       function renderIncidentSupport() {
+        renderTeamLights();
         const waiting = feeds.some(feed => !feed.checked);
         const active = [...incidents.values()];
         const status = active.length ? "DATA LINKS DEGRADED" : waiting ? "CONNECTING" : "DATA LINKS NORMAL";
