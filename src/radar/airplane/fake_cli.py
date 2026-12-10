@@ -8,15 +8,17 @@ from typing import Any
 
 from src.radar.airplane.aircraft_repo import get_aircraft, init_db
 from src.radar.airplane.conflicts import  get_conflict, get_conflicts
+from src.radar.airplane.emergencies import get_emergency, get_emergencies
 
 from src.radar.airplane.mocking_radar import (
-  fake_conflict_resolved, fake_tower_reply, fake_unsafe_separation
+  fake_conflict_resolved, fake_emergency_resolved, fake_tower_reply, fake_unsafe_separation
 )
 
 FAKE_COMMAND_ARRAY_KEYS: dict[str, list[str]] = {
     "fake-tower-reply": ["aircraft_id", "runway_id"],
     "fake-unsafe-separation": ["aircraft_id", "latitude", "longitude"],
     "fake-conflict-resolved": ["conflict_id"],
+    "fake-emergency-resolved": ["emergency_id"],
 }
 
 
@@ -273,6 +275,38 @@ def cmd_fake_conflict_resolved(conn, args: argparse.Namespace) -> None:
     )
 
 
+def cmd_fake_emergency_resolved(conn, args: argparse.Namespace) -> None:
+    """REQ-RAD-022: same as fake-conflict-resolved, for an emergency."""
+    json_data = _extract_json_blob(args.pos_emergency_id, args.json_payload, args.command)
+    pos_eid = None if _is_json_or_file_token(args.pos_emergency_id) else args.pos_emergency_id
+    interactive = args.interactive or (
+        not json_data and args.emergency_id is None and pos_eid is None
+    )
+
+    open_emergencies = get_emergencies(conn, "OPEN")
+    if interactive and open_emergencies:
+        print("Open emergencies: " + ", ".join(e["emergency_id"] for e in open_emergencies))
+
+    emergency_id = _pick_value(
+        args.emergency_id,
+        pos_eid,
+        json_data,
+        ["emergency_id", "id"],
+        interactive,
+        lambda: _ask_text("Emergency ID"),
+        str,
+    )
+    emergency = get_emergency(conn, emergency_id)
+    if emergency is None or emergency["status"] != "OPEN":
+        raise ValueError(f"no open emergency with ID {emergency_id}")
+
+    fake_emergency_resolved(emergency)
+    print(
+        f"\nTower resolved {emergency['emergency_id']} (test message). "
+        "Run `run --once` to handle it."
+    )
+
+
 def build_fake_parser() -> argparse.ArgumentParser:
     parser = _FakeArgumentParser(
         prog="python -m src.radar.airplane.fake_cli",
@@ -316,6 +350,15 @@ def build_fake_parser() -> argparse.ArgumentParser:
     p_resolved.add_argument("--conflict-id", "--id", dest="conflict_id")
     p_resolved.set_defaults(func=cmd_fake_conflict_resolved)
 
+    p_emergency = subparsers.add_parser(
+        "fake-emergency-resolved",
+        help="TESTING: simulate an EMERGENCY_RESOLVED message from tower",
+    )
+    _add_fake_common_flags(p_emergency)
+    p_emergency.add_argument("pos_emergency_id", nargs="?", metavar="EMERGENCY_ID_OR_@JSON")
+    p_emergency.add_argument("--emergency-id", "--id", dest="emergency_id")
+    p_emergency.set_defaults(func=cmd_fake_emergency_resolved)
+
     return parser
 
 
@@ -333,3 +376,6 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(130)
     finally:
         conn.close()
+
+if __name__ == "__main__":
+    main()
