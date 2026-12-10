@@ -188,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # 3. Foreground trajectory driver
         driver_script = SCRIPT_DIR / (
-            "demo_fly.py" if args.driver == "demo_fly" else "spiral_motion.py"
+            "demo_flyer.py" if args.driver == "demo_fly" else "spiral_motion.py"
         )
         driver_proc = subprocess.Popen(
             [
