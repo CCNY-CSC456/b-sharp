@@ -287,6 +287,40 @@
       .incident-panel ul:empty { display: none; }
       .record-warning { color: var(--danger); }
       .alerts-stale { opacity: .7; }
+
+      /* REQ-OPS-004: slim layout. Three text sizes: 16 headings, 13 main text, 11 notes. */
+      h1 { font-size: 32px; }
+      .heading { padding: 20px 0 16px; }
+      .panel { padding: 16px; border-radius: 10px; }
+      .metric-value, .section-note, .aircraft-summary { font-size: 13px; }
+      .top-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: stretch; gap: 16px; margin-bottom: 16px; }
+      .top-cards > .panel { min-width: 0; margin: 0; font-size: 13px; }
+      .top-cards p { margin: 8px 0 0; }
+      .top-cards details { margin-top: 10px; color: var(--muted); font-size: 11px; }
+      .top-cards summary { cursor: pointer; }
+      .top-cards .source-note, .top-cards label, .top-cards select, .alert-button { font-size: 11px; }
+      .incident-panel #incident-contact { margin-top: 10px; }
+      .incident-panel ul { max-height: 140px; overflow-y: auto; margin: 8px 0 0; }
+      .alert-toolbar .alert-actions { margin-top: 0; }
+      .alert-list { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; max-height: 220px; }
+      .alert-card { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 10px; }
+      .alert-card h3 { margin: 0; font-size: 13px; }
+      .alert-card p { margin: 0; font-size: 11px; }
+      .alert-card .alert-actions { margin: 0 0 0 auto; }
+      .section-heading { margin-bottom: 10px; }
+      .message-panel .section-heading { flex-direction: row; align-items: center; justify-content: space-between; }
+      .runway-list { gap: 6px; }
+      .runway-card { gap: 2px 10px; padding: 7px 10px; border-radius: 6px; }
+      .runway-id { font-size: 13px; }
+      .runway-status, .runway-updated, .runway-aircraft { font-size: 11px; }
+      .aircraft-record { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 7px 10px; }
+      .aircraft-record strong { grid-column: 1; grid-row: 1; font-size: 13px; }
+      .record-state { grid-column: 2; grid-row: 1; }
+      .aircraft-record .record-warning { grid-column: 3; grid-row: 1; color: var(--danger); font-size: 11px; }
+      .record-coords { grid-column: 1; grid-row: 2; color: var(--muted); }
+      .aircraft-record time { grid-column: 2 / -1; grid-row: 2; font-size: 11px; }
+      .aircraft-alert-detail { grid-column: 1 / -1; }
+      @media (max-width: 900px) { .top-cards { grid-template-columns: minmax(0, 1fr); } }
     </style>
   </head>
   <body>
@@ -313,22 +347,25 @@
         </dl>
       </section>
 
+      <div class="top-cards">
       <section class="panel incident-panel" aria-labelledby="incident-title">
-        <h2 id="incident-title">R3 · Incident support</h2>
+        <h2 id="incident-title">Incident support</h2>
         <p id="incident-summary" role="status">Checking data feeds…</p>
-        <ul id="incident-list" aria-label="Active data incidents and operator guidance"></ul>
         <button id="incident-contact" type="button" class="alert-button" hidden>Prepare status request</button>
-        <details><summary>Data feed status</summary><ul id="feed-reads"></ul></details>
+        <details id="incident-details"><summary>Details and data feed status</summary><ul id="incident-list" aria-label="Active data incidents and operator guidance"></ul><ul id="feed-reads"></ul></details>
         <details id="recovery-log" hidden><summary>Recent recoveries and closures</summary><ul id="recovery-list"></ul></details>
       </section>
 
       <section class="panel alerts-panel" id="alerts-panel" aria-labelledby="alerts-title">
         <div class="alert-toolbar">
-          <div><h2 id="alerts-title">R2 · Tower alerts</h2><p id="alert-summary" class="source-note" role="status">Loading Tower alerts…</p></div>
+          <div><h2 id="alerts-title">Tower alerts</h2><p id="alert-summary" class="source-note" role="status">Loading Tower alerts…</p></div>
           <div class="alert-actions"><button id="sound-toggle" class="alert-button" type="button" aria-pressed="true">Mute alert sounds</button><button id="sound-test" class="alert-button" type="button">Test sound</button><button id="alerts-refresh" class="alert-button" type="button">Refresh now</button></div>
         </div>
-        <p id="sound-note" class="source-note"></p>
-        <details><summary>Alert settings</summary>
+        <p id="brief-alert" class="source-note" role="status" hidden></p>
+        <p id="alerts-error" class="degraded-message" role="alert" hidden></p>
+        <ul id="alert-list" class="alert-list" aria-label="Active Tower alerts"></ul>
+        <details><summary>Settings and cleared alerts</summary>
+          <p id="sound-note" class="source-note"></p>
           <div class="alert-actions">
             <label>Repeat active alert sound
               <select id="alert-reminder">
@@ -345,13 +382,11 @@
               </select>
             </label>
           </div>
+          <p class="source-note">Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
+          <details><summary id="resolved-summary">Recently cleared alerts</summary><ul id="resolved-alert-list" class="alert-list" aria-label="Recently cleared Tower alerts"></ul></details>
         </details>
-        <p id="brief-alert" class="source-note" role="status" hidden></p>
-        <p class="source-note">Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
-        <p id="alerts-error" class="degraded-message" role="alert" hidden></p>
-        <ul id="alert-list" class="alert-list" aria-label="Active Tower alerts"></ul>
-        <details><summary id="resolved-summary">Recently cleared alerts</summary><ul id="resolved-alert-list" class="alert-list" aria-label="Recently cleared Tower alerts"></ul></details>
       </section>
+      </div>
 
       <div class="content-grid">
         <section id="map-panel" class="panel map-panel" aria-labelledby="map-title">
@@ -372,7 +407,7 @@
               <span id="map-scale" class="map-scale">200 km across · north up</span>
               <div id="aircraft-layer" class="aircraft-layer"></div>
             </div>
-            <figcaption>Fixed 200 km coordinate span · north up. Aircraft icons stay at their recorded coordinates; only text labels move for readability. Farther aircraft remain in the list. The centered runway drawing is schematic, not to geographic scale.</figcaption>
+            <figcaption>The centered runway drawing is schematic, not to scale.</figcaption>
           </figure>
           <p id="airport-aircraft-note" class="source-note" hidden>Airport area · additional aircraft labels shown here to keep the runways clear.</p>
           <div id="airport-aircraft-dock" class="airport-aircraft-dock" role="group" aria-label="Additional aircraft text labels; aircraft icons remain at their geographic positions"></div>
@@ -387,7 +422,6 @@
           <div class="section-heading">
             <h2 id="runways-title">Runway availability</h2>
             <span id="runway-summary" class="section-note">—</span>
-            <p class="source-note">Assigned aircraft only · record times are shown as supplied by Tower.</p>
           </div>
           <ul id="runway-list" class="runway-list" aria-label="Runway statuses">
             <li class="runway-card"><span class="runway-id">Waiting for airport data</span></li>
@@ -775,8 +809,10 @@
           const title = document.createElement("strong");
           title.textContent = `${plane.aircraft_id} · ${altitudeLabel(plane)}`;
           const coordinates = document.createElement("span");
+          coordinates.className = "record-coords";
           coordinates.textContent = `Lat ${plane.latitude.toFixed(5)} · Lon ${plane.longitude.toFixed(5)}`;
           const state = document.createElement("span");
+          state.className = "record-state";
           const runway = airport?.runways.find(row => row.aircraft_id === plane.aircraft_id);
           state.textContent = `Radar: ${plane.status || "Unknown"}${runway ? ` · ${runwayLabel(runway)} / ${assignmentLabel(runway)}` : " · No Tower assignment recorded"}${!canPlot ? " · Waiting for airport center" : !onMap ? " · Outside map range" : ""}`;
           const time = document.createElement("time");
@@ -1057,9 +1093,17 @@
         if (systemStatusText.textContent !== status) systemStatusText.textContent = status;
         systemStatus.classList.toggle("degraded", Boolean(active.length || waiting));
         const summary = document.getElementById("incident-summary");
-        const summaryText = active.length ? active.map(issue => issue.title).join(" · ")
+        const overdue = " · Radar record overdue";
+        const onlyOverdue = active.every(issue => issue.title.endsWith(overdue));
+        const planes = active.map(issue => issue.title.replace(overdue, "")).join(", ");
+        const summaryText = active.length
+          ? (onlyOverdue ? `${active.length === 1 ? "1 plane hasn't" : `${active.length} planes haven't`} updated: ${planes}` : active.map(issue => issue.title).join(" · "))
           : waiting ? "Checking data feeds…" : "All four feeds are readable.";
         if (summary.textContent !== summaryText) summary.textContent = summaryText;
+        // Open the details once when something worse than an out of date plane appears.
+        const details = document.getElementById("incident-details");
+        if (!onlyOverdue && details.dataset.urgent !== "true") details.open = true;
+        details.dataset.urgent = String(!onlyOverdue);
         setListText("incident-list", active.map(issue => `Since ${clockTime(issue.opened)} · ${issue.guidance}`));
         document.getElementById("incident-contact").hidden = !active.length;
         document.getElementById("recovery-log").hidden = !recovered.length;
