@@ -121,6 +121,9 @@ def process_clearance(conn, airport_id, aircraft_id, request):
     reply["request_timestamp"] = request.get("timestamp")
     return reply
 
+def process_emergency(conn, airport_id, aircraft_id, request):
+    assign_runway(conn, airport_id, aircraft_id, phase)
+
 
 HANDLERS = {
     LANDED:          process_landed,
@@ -128,6 +131,8 @@ HANDLERS = {
     DEPARTED:        process_departed,
     REQUEST_LANDING: process_clearance,
     REQUEST_TAKEOFF: process_clearance,
+    MEDEVAC:         process_emergency,
+    HIJACKED:        process_emergency,
 }
 
 

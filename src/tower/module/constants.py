@@ -43,6 +43,10 @@ NO_RUNWAY       = "NO_RUNWAY"
 REQUEST_REFUSED = "REQUEST_REFUSED"  # tower -> radar: the request doesn't fit the plane's phase (REQ-TOW-011)
 FREED           = "FREED"
 
+MEDEVAC         = "EMERGENCY"
+HIJACKED        = "EMERGENCY"
+
+
 # REQ-TOW-009: plane positions, radar -> tower -> command.
 AIRCRAFT_INFO     = "AIRCRAFT_INFO"      # radar -> tower (radar's create message is the same data, with no type)
 AIRCRAFT_POSITION = "AIRCRAFT_POSITION"  # tower -> command: a plane's latest position
@@ -61,7 +65,7 @@ TAKEOFF_ASSIGNED  = "TAKEOFF_ASSIGNED"
 
 # Runway messages: only each plane's newest one is answered (see newest_per_plane).
 # Position updates are NOT in here, so an update can never hide a runway request that's waiting.
-RADAR_MESSAGES = (REQUEST_LANDING, REQUEST_TAKEOFF, LANDED, PARKED, DEPARTED)
+RADAR_MESSAGES = (REQUEST_LANDING, REQUEST_TAKEOFF, LANDED, PARKED, DEPARTED, MEDEVAC, HIJACKED)
 
 ##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 

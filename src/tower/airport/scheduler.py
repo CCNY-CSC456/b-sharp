@@ -117,20 +117,37 @@ def conflict_streaks(inbox: List[Dict[str, Any]]) -> Tuple[List[Tuple[str, str, 
     """
     current: Dict[Tuple[str, str], str] = {}
     streaks: List[Tuple[str, str, str]] = []
+
     for message in inbox:
         if message.get("sender") != "radar":
             continue
+
         data = read_json(message)
         if data is None or not isinstance(data.get("aircraft_id"), str):
             continue
-        aircraft_id, kind = data["aircraft_id"], data.get("type")
+
+        aircraft_id = data["aircraft_id"]
+        kind = data.get("type")
+
+        if kind == MEDEVAC or HIJACKED:
+          pass
+
         if kind == DEPARTED:
             current = {key: ts for key, ts in current.items() if key[0] != aircraft_id}
-        elif kind == CONFLICT and data.get("reason") in CONFLICT_SPOTS:
-            key = (aircraft_id, data["reason"])
-            if key not in current:
-                current[key] = data.get("timestamp") or ""
-                streaks.append((aircraft_id, data["reason"], current[key]))
+            continue
+
+        reason = data.get("reason")
+        if kind != CONFLICT or reason not in CONFLICT_SPOTS:
+            continue
+
+        key = (aircraft_id, reason)
+        if key in current:
+            continue
+
+        first_ts = data.get("timestamp") or ""
+        current[key] = first_ts
+        streaks.append((aircraft_id, reason, first_ts))
+
     return streaks, {(a, r, ts) for (a, r), ts in current.items()}
 
 
