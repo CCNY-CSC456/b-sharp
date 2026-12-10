@@ -17,6 +17,6 @@ Command shall read Tower's local airport database and show assigned aircraft on 
 - `assigned_at` means assignment time. It is not presented as the time of the latest state transition. Tower's timestamps are displayed without inventing a timezone; `observed_at` separately records Command's read time in UTC.
 - A missing, locked, incomplete, or unreadable airport database returns HTTP 503 without creating or seeding it. The page and messaging remain usable.
 - After a failed refresh, the last successful snapshot is visibly labeled stale. A later successful refresh clears that warning.
-- Browser refreshes do not overlap and continue every five seconds.
+- Each feed refreshes independently every second under R3, with at most one outstanding request per feed.
 - `/api/command-messages` reads the most recent 100 Command messages without marking them read. It includes both `command` and `command-READ` recipients and preserves distinct messages with identical text.
 - The table currently represents assigned aircraft only. Command does not infer no-runway results, parked aircraft, geographic flight positions, or Tower process liveness from missing assignment rows.

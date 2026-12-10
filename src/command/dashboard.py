@@ -12,6 +12,7 @@ import sqlite3
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from src.command.incidents import add_freshness
 from src.command.airport import get_airport_state
 from src.command.alerts import get_alert_snapshot
 
@@ -72,7 +73,7 @@ def command_messages():
 @app.get("/api/aircraft")
 def aircraft_state():
     """Return recorded geographic positions from the shared local Radar store."""
-    return get_aircraft_state()
+    return add_freshness(get_aircraft_state())
 
 
 @app.get("/api/alerts")
