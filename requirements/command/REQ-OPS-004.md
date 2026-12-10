@@ -9,7 +9,7 @@ The Command dashboard shall show a single header row and three side by side pane
 
 ## Acceptance criteria
 
-- The page heading reads "b-sharp ATC Midterm Demo".
+- The page heading reads "b-sharp ATC Final Demo".
 - The header row shows Coordinates, Perimeter, Runways, and Latest record time next to the heading.
   - Coordinates use the form `40.6413° N / 73.7781° W`.
   - Perimeter shows Tower's number as is, labeled "demo units", with no conversion.
@@ -22,3 +22,4 @@ The Command dashboard shall show a single header row and three side by side pane
 - The element IDs that REQ-OPS-001 and REQ-OPS-002 tests rely on are kept, and the REQ-OPS-003 colors are unchanged.
 - The three-panel layout remains in place when Command reads Tower's actual state (REQ-OPS-005).
 - The page uses the screen's width up to 1800 pixels. The map column takes twice the share of each of the other two.
+- Incident support and Tower alerts sit side by side on wide screens and stack on narrow ones. Feed details, alert settings and cleared alerts stay folded until opened, and each aircraft and runway record uses a short row.

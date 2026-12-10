@@ -15,6 +15,7 @@
 #   request-landing, request-takeoff, check-replies,
 #   report-landed, report-departed, report-parked,
 #   run [--once], report-conflict, conflicts,
+# R3 (REQ-RAD-022): report-emergency, emergencies
 
 # all the commands have shim in front of them now to make easier for real radar
 
@@ -34,6 +35,7 @@ from src.radar.airplane.aircraft_repo import init_db, update_altitude, update_po
 
 from src.radar.airplane.conflicts import CONFLICT_REASONS, get_conflicts, open_conflict
 from src.radar.airplane.create_airplane import create_airplane
+from src.radar.airplane.emergencies import EMERGENCY_REASONS, get_emergencies, open_emergency
 from src.radar.airplane.monitor import run
 from src.radar.airplane.runway_requests import (
     check_tower_replies,
@@ -52,6 +54,8 @@ from src.radar.airplane.cli_format import (
     format_conflicts_list,
     format_created,
     format_departed,
+    format_emergencies_list,
+    format_emergency_opened,
     format_error,
     format_landed,
     format_landing_requested,
@@ -70,7 +74,7 @@ from src.radar.airplane.json_loader import (
 from src.radar.query_loader.query_fetch import load_queries
 
 QUERIES = load_queries("radar_queries.sql")
-STATUSES = ["Parked", "Departing", "Landing"]
+STATUSES = ["Flight", "Landing", "Parked", "Departing"]   # REQ-RAD-021: + Flight
 STATUS_MAP = {s.lower(): s for s in STATUSES}
 
 
@@ -128,6 +132,22 @@ def normalize_conflict_reason(value: str) -> str:
         return upper
     raise argparse.ArgumentTypeError(
         f"Invalid conflict reason '{value}'. Expected 1-{len(reasons)} or one of: {', '.join(reasons)}"
+    )
+
+
+def normalize_emergency_reason(value: str) -> str:
+    """REQ-RAD-022: 1 / 2, or the name in any capitals; "sick passenger" and "sick-passenger" work too."""
+    reasons = list(EMERGENCY_REASONS)
+    cleaned = value.strip()
+    if cleaned.isdigit():
+        idx = int(cleaned) - 1
+        if 0 <= idx < len(reasons):
+            return reasons[idx]
+    upper = cleaned.upper().replace(" ", "_").replace("-", "_")
+    if upper in EMERGENCY_REASONS:
+        return upper
+    raise argparse.ArgumentTypeError(
+        f"Invalid emergency reason '{value}'. Expected 1-{len(reasons)} or one of: {', '.join(reasons)}"
     )
 
 
@@ -253,6 +273,16 @@ REASON_PARAM = ParamSpec(
     pos_metavar="REASON",
 )
 
+EMERGENCY_REASON_PARAM = ParamSpec(
+    name="reason",
+    flags=("--reason",),
+    json_keys=("reason",),
+    cast=normalize_emergency_reason,
+    pos_type=normalize_emergency_reason,
+    flag_type=normalize_emergency_reason,
+    pos_metavar="REASON",
+)
+
 
 # --- Command Handlers ---
 
@@ -325,6 +355,16 @@ def _run_report_conflict(conn, params: dict[str, Any], _args: argparse.Namespace
 def _run_conflicts(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
     conflicts = get_conflicts(conn)
     print(format_conflicts_list(conflicts))
+
+
+def _run_report_emergency(conn, params: dict[str, Any], _args: argparse.Namespace) -> None:
+    emergency = open_emergency(conn, params["aircraft_id"], params["reason"])
+    warning = f"{params['aircraft_id']} {EMERGENCY_REASONS[params['reason']]}"
+    print(format_emergency_opened(params["aircraft_id"], params["reason"], emergency["emergency_id"], warning))
+
+
+def _run_emergencies(conn, _params: dict[str, Any], _args: argparse.Namespace) -> None:
+    print(format_emergencies_list(get_emergencies(conn)))
 
 
 def _add_list_extra_args(sub: argparse.ArgumentParser) -> None:
@@ -427,6 +467,18 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         help="List conflicts in radar.db",
         primary_pos_attr=None,
         handler=_run_conflicts,
+    ),
+    CommandSpec(
+        name="report-emergency",
+        help="Open an emergency for an aircraft (1 HIJACKING, 2 SICK_PASSENGER)",
+        params=(AIRCRAFT_ID_PARAM, EMERGENCY_REASON_PARAM),
+        handler=_run_report_emergency,
+    ),
+    CommandSpec(
+        name="emergencies",
+        help="List emergencies in radar.db",
+        primary_pos_attr=None,
+        handler=_run_emergencies,
     ),
 )
 

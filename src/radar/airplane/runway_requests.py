@@ -55,12 +55,24 @@ def request_runway(conn, aircraft_id, request_type, send, clock=now):
     return message
 
 
+def require_status(conn, aircraft_id, allowed, who):
+    """REQ-RAD-021: a plane can only ask for a runway from the right status. ValueError otherwise.
+
+    The plane's own transition status is allowed too (e.g. a Landing plane asking again after NO_RUNWAY).
+    """
+    plane = get_aircraft(conn, aircraft_id)
+    if plane is not None and plane.status not in allowed:
+        raise ValueError(f"{aircraft_id} is {plane.status}; only {who}")
+
+
 # `send` is only there so tests can swap in a fake instead of the real messaging service.
 def request_landing(conn, aircraft_id, send=send_to_tower):
+    require_status(conn, aircraft_id, ("Flight", "Landing"), "a plane in Flight can request landing")
     return request_runway(conn, aircraft_id, REQUEST_LANDING, send)
 
 
 def request_takeoff(conn, aircraft_id, send=send_to_tower):
+    require_status(conn, aircraft_id, ("Parked", "Departing"), "a Parked plane can request takeoff")
     return request_runway(conn, aircraft_id, REQUEST_TAKEOFF, send)
 
 

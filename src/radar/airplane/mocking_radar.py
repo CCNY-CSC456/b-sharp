@@ -350,3 +350,18 @@ def fake_conflict_resolved(conflict, send=send_as_tower, clock=now):
     send(json.dumps(reply))
     return reply
 
+
+
+# --- REQ-RAD-022: emergencies ---
+
+from src.radar.airplane.emergencies import EMERGENCY_RESOLVED, REASON_TEXT as EMERGENCY_REASON_TEXT
+
+
+def fake_emergency_resolved(emergency, send=send_as_tower, clock=now):
+    """TESTING ONLY: send radar an EMERGENCY_RESOLVED as if tower sent it. Returns it as a dict."""
+    stamp = clock()
+    reply = {"type": EMERGENCY_RESOLVED, "emergency_id": int(stamp.timestamp()),
+             "aircraft_id": emergency["aircraft_id"], "reason": EMERGENCY_REASON_TEXT[emergency["reason"]],
+             "timestamp": stamp.strftime(TIME_FORMAT)}
+    send(json.dumps(reply))
+    return reply

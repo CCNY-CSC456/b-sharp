@@ -34,3 +34,21 @@ test("typed notes and unknown messages are shown as sent", () => {
   assert.equal(describeMessage("Hold AA101 please").title, "Hold AA101 please");
   assert.equal(say({ type: "SOMETHING_NEW" }).title, '{"type":"SOMETHING_NEW"}');
 });
+
+// REQ-OPS-009: emergencies are named as emergencies.
+test("a hijacking reads as an emergency", () => {
+  const message = say({ type: "CONFLICT", aircraft_id: "AA101", reason: "Hijacking" });
+  assert.equal(message.title, "AA101 is reporting a hijacking");
+  assert.equal(message.detail, "Emergency");
+  assert.equal(message.tone, "urgent");
+});
+
+test("a cleared emergency says so", () => {
+  const message = say({ type: "CONFLICT_RESOLVED", aircraft_id: "AA101", reason: "Sick Passenger" });
+  assert.equal(message.title, "AA101 emergency cleared");
+});
+
+test("an emergency message type reads as an emergency", () => {
+  assert.equal(say({ type: "EMERGENCY", aircraft_id: "AA101", reason: "Hijacking" }).detail, "Emergency");
+  assert.equal(say({ type: "EMERGENCY_RESOLVED", aircraft_id: "AA101" }).title, "AA101 emergency cleared");
+});

@@ -2,7 +2,8 @@
 # aircraft_repo.py — the ONLY radar file that talks to the database.
 # It can save a new airplane, look one up, set its runway (REQ-RAD-013),
 # delete it (REQ-RAD-014), change its altitude (REQ-RAD-015), and keep the R2 tables
-# (handled tower messages, conflicts, runway timers: REQ-RAD-017, REQ-RAD-018, REQ-RAD-019).
+# (handled tower messages, conflicts, runway timers: REQ-RAD-017, REQ-RAD-018, REQ-RAD-019)
+# and emergencies (REQ-RAD-022).
 #
 # How to use it:
 #   conn = init_db("radar.db")     # open the database once
@@ -23,6 +24,7 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 QUERIES = load_queries("radar_queries.sql")
 
 CONFLICT_COLUMNS = ("conflict_id", "aircraft_id", "reason", "status", "opened_at", "resolved_at")
+EMERGENCY_COLUMNS = ("emergency_id", "aircraft_id", "reason", "status", "opened_at", "resolved_at")
 TIMER_COLUMNS = ("timer_key", "aircraft_id", "runway_id", "request", "assigned_at")
 
 
@@ -44,10 +46,27 @@ def init_r2_tables(conn):
                 QUERIES.create_conflicts_table,
                 QUERIES.create_runway_timers_table,
                 QUERIES.create_departures_table,
+                QUERIES.create_emergencies_table,
             )
         )
     )
     conn.commit()
+
+
+def upgrade_aircraft_table(conn):
+    """REQ-RAD-021: rebuild an aircraft table made before "Flight" existed, keeping every row.
+
+    SQLite can't change a CHECK, so the old table is renamed, recreated with Flight allowed, and copied back.
+    Does nothing for a new database or one that already allows Flight.
+    """
+    row = conn.execute(QUERIES.select_aircraft_table_sql).fetchone()
+    if row is None or "'Flight'" in row[0]:
+        return
+    with conn:  # all or nothing
+        conn.execute(QUERIES.rename_aircraft_table_before_flight)
+        conn.execute(QUERIES.create_aircraft_table)
+        conn.execute(QUERIES.copy_aircraft_from_before_flight)
+        conn.execute(QUERIES.drop_aircraft_before_flight)
 
 
 def init_db(db_path="radar.db"):
@@ -57,6 +76,7 @@ def init_db(db_path="radar.db"):
     The caller is responsible for calling conn.close() when finished.
     """
     conn = sqlite3.connect(db_path)
+    upgrade_aircraft_table(conn)   # REQ-RAD-021: an old radar.db learns "Flight", keeping its planes
     # PRIMARY KEY = no two planes can share an aircraft_id.
     # CHECK = the database itself refuses any other status (a second safety net).
     conn.execute(QUERIES.create_aircraft_table)
@@ -185,6 +205,13 @@ def clear_runway(conn, aircraft_id, clock=now):
 
 
 # REQ-RAD-018
+def update_status(conn, aircraft_id, status, clock=now):
+    """REQ-RAD-021: set the plane's status and refresh its timestamp. ValueError if there's no such plane."""
+    cursor = conn.execute(QUERIES.update_aircraft_status, (status, clock().strftime(TIME_FORMAT), aircraft_id))
+    changed_one_row(cursor, aircraft_id)
+    conn.commit()
+
+
 def touch_aircraft(conn, aircraft_id, clock=now):
     """Refresh the plane's timestamp (its data was just updated)."""
     cursor = conn.execute(
@@ -257,6 +284,41 @@ def close_conflict(conn, conflict_id, aircraft_id, resolved_at):
         QUERIES.resolve_conflict,
         (resolved_at, conflict_id, aircraft_id),
     )
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+# --- emergencies (REQ-RAD-022): same workflow as conflicts ---
+
+def insert_emergency(conn, emergency_id, aircraft_id, reason, opened_at):
+    """Save a new OPEN emergency. ValueError if this plane already has this reason open."""
+    if conn.execute(QUERIES.check_open_emergency_by_reason, (aircraft_id, reason)).fetchone():
+        raise ValueError(f"aircraft {aircraft_id} already has an open {reason} emergency")
+    try:
+        conn.execute(QUERIES.insert_emergency, (emergency_id, aircraft_id, reason, opened_at))
+    except sqlite3.IntegrityError:
+        raise ValueError(f"emergency {emergency_id} already exists")
+    conn.commit()
+
+
+def select_emergencies(conn, status=None):
+    """Every emergency (or only those with this status) as dicts, oldest first."""
+    if status:
+        rows = conn.execute(QUERIES.select_emergencies_by_status, (status,))
+    else:
+        rows = conn.execute(QUERIES.select_all_emergencies)
+    return [dict(zip(EMERGENCY_COLUMNS, row)) for row in rows]
+
+
+def latest_flight_emergency(conn, aircraft_id, reason):
+    """The status of this plane's newest emergency with this reason since it last departed, or None."""
+    row = conn.execute(QUERIES.select_latest_flight_emergency, (aircraft_id, reason, aircraft_id)).fetchone()
+    return row[0] if row else None
+
+
+def close_emergency(conn, emergency_id, aircraft_id, resolved_at):
+    """OPEN -> RESOLVED. Returns True if it was open (and belongs to this plane)."""
+    cursor = conn.execute(QUERIES.resolve_emergency, (resolved_at, emergency_id, aircraft_id))
     conn.commit()
     return cursor.rowcount == 1
 

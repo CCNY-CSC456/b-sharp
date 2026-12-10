@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#1c1d1f">
-    <title>b-sharp ATC Midterm Demo | Command</title>
+    <title>b-sharp ATC Final Demo | Command</title>
     <style>
       /* REQ-OPS-003: Airfield color palette on charcoal.
          Every color lives here as a token. Rules below only use var(--...). */
@@ -45,6 +45,11 @@
         --accent: #d6d6d2;
         --on-accent: #1c1d1f;
         --focus-ring: rgba(214, 214, 210, .18);
+
+        /* Radar sweep */
+        --sweep: rgba(111, 208, 140, .85);
+        --sweep-soft: rgba(111, 208, 140, .28);
+        --sweep-faint: rgba(111, 208, 140, .04);
 
         background: var(--bg);
         color: var(--text);
@@ -131,7 +136,8 @@
 
       .airport-inset { position: absolute; width: clamp(110px, 28%, 200px); height: clamp(130px, 28%, 200px); left: calc((100% - clamp(110px, 28%, 200px)) / 2); top: calc((100% - clamp(130px, 28%, 200px)) / 2); border: 2px solid var(--muted); border-radius: 4px; background: var(--field); }
       .airport-map.runway-focus .airport-inset { width: 86%; height: 86%; left: 7%; top: 7%; }
-      .airport-map.runway-focus .aircraft-layer, .airport-map.runway-focus .position-lines, .airport-map.runway-focus .map-compass, .airport-map.runway-focus .map-scale { display: none; }
+      .airport-map.runway-focus .aircraft-layer, .airport-map.runway-focus .position-lines, .airport-map.runway-focus .map-scale, .airport-map.runway-focus .radar-readout { display: none; }
+      .airport-map.runway-focus .radar-scope { visibility: hidden; }
 
       .map-label { position: absolute; z-index: 6; top: 5%; left: 7%; right: 4%; color: var(--muted); background: var(--field); font-size: 9px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; overflow-wrap: anywhere; }
 
@@ -272,10 +278,13 @@
       .alert-button:disabled { opacity: .6; cursor: default; }
       .alert-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; padding: 0; list-style: none; max-height: 340px; overflow: auto; }
       .alert-card { border: 1px solid var(--line-strong); border-left: 4px solid var(--warning); border-radius: 8px; padding: 13px; background: var(--field); overflow-wrap: anywhere; }
+      .alert-card.severity-0:not(.resolved) { border-color: var(--danger); background: var(--danger); color: var(--on-accent); }
+      .alert-card.severity-0:not(.resolved) .source-note { color: var(--on-accent); }
       .alert-card.severity-1 { border-left-color: var(--danger); }
       .alert-card h3 { font-size: 14px; margin: 0 0 7px; }
       .alert-card p { margin: 6px 0; font-size: 12px; line-height: 1.5; }
       .alert-card.resolved { border-left-color: var(--available); }
+      .flight-marker.alert-severity-0, .aircraft-callout.alert-severity-0, .aircraft-record.alert-severity-0 { color: var(--danger); outline: 4px double var(--danger); }
       .flight-marker.alert-severity-1, .aircraft-callout.alert-severity-1, .aircraft-record.alert-severity-1 { color: var(--danger); outline: 2px solid var(--danger); }
       .flight-marker.alert-severity-2, .aircraft-callout.alert-severity-2, .aircraft-record.alert-severity-2 { color: var(--warning); outline: 2px solid var(--warning); }
       .aircraft-alert-detail { color: inherit; font-weight: 650; }
@@ -287,6 +296,74 @@
       .incident-panel ul:empty { display: none; }
       .record-warning { color: var(--danger); }
       .alerts-stale { opacity: .7; }
+
+      /* REQ-OPS-004: slim layout. Three text sizes: 16 headings, 13 main text, 11 notes. */
+      h1 { font-size: 32px; }
+      .heading { padding: 20px 0 16px; }
+      .panel { padding: 16px; border-radius: 10px; }
+      .metric-value, .section-note, .aircraft-summary { font-size: 13px; }
+      .top-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: stretch; gap: 16px; margin-bottom: 16px; }
+      .top-cards > .panel { min-width: 0; margin: 0; font-size: 13px; }
+      .top-cards p { margin: 8px 0 0; }
+      .top-cards details { margin-top: 10px; color: var(--muted); font-size: 11px; }
+      .top-cards summary { cursor: pointer; }
+      .top-cards .source-note, .top-cards label, .top-cards select, .alert-button { font-size: 11px; }
+      .incident-panel #incident-contact { margin-top: 10px; }
+      .incident-panel ul { max-height: 140px; overflow-y: auto; margin: 8px 0 0; }
+      .alert-toolbar .alert-actions { margin-top: 0; }
+      .alert-list { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; max-height: 220px; }
+      .alert-card { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 10px; }
+      .alert-card h3 { margin: 0; font-size: 13px; }
+      .alert-card p { margin: 0; font-size: 11px; }
+      .alert-card .alert-actions { margin: 0 0 0 auto; }
+      .section-heading { margin-bottom: 10px; }
+      .message-panel .section-heading { flex-direction: row; align-items: center; justify-content: space-between; }
+      .runway-list { gap: 6px; }
+      .runway-card { gap: 2px 10px; padding: 7px 10px; border-radius: 6px; }
+      .runway-id { font-size: 13px; }
+      .runway-status, .runway-updated, .runway-aircraft { font-size: 11px; }
+      .aircraft-record { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 7px 10px; }
+      .aircraft-record strong { grid-column: 1; grid-row: 1; font-size: 13px; }
+      .record-state { grid-column: 2; grid-row: 1; }
+      .aircraft-record .record-warning { grid-column: 3; grid-row: 1; color: var(--danger); font-size: 11px; }
+      .record-coords { grid-column: 1; grid-row: 2; color: var(--muted); }
+      .aircraft-record time { grid-column: 2 / -1; grid-row: 2; font-size: 11px; }
+      .aircraft-alert-detail { grid-column: 1 / -1; }
+      @media (max-width: 900px) { .top-cards { grid-template-columns: minmax(0, 1fr); } }
+
+      /* REQ-OPS-006: radar scope drawn under the aircraft, on the same 200 km square. */
+      .radar-scope { position: absolute; inset: 16px; pointer-events: none; cursor: crosshair; }
+      .airport-map:not(.runway-focus) { cursor: crosshair; }
+      .radar-scope > * { position: absolute; }
+      .radar-sweep { inset: 0; border-radius: 50%; background: conic-gradient(transparent 0deg 280deg, var(--sweep-faint) 300deg, var(--sweep-soft) 358.5deg, var(--sweep) 359.5deg, transparent 360deg); }
+      .radar-axis { background: var(--line); }
+      .radar-axis.north-south { left: 50%; top: 0; width: 1px; height: 100%; }
+      .radar-axis.east-west { left: 0; top: 50%; width: 100%; height: 1px; }
+      .radar-ring { border: 1px solid var(--line-strong); border-radius: 50%; }
+      .radar-ring.inner { inset: 25%; }
+      .radar-ring.outer { inset: 0; }
+      .ring-label, .point { color: var(--muted); font-size: 10px; }
+      .ring-label { left: calc(50% + 6px); }
+      .ring-label.inner { top: calc(25% + 3px); }
+      .ring-label.outer { top: 14px; }
+      .point { font-size: 11px; font-weight: 700; }
+      .point.n { left: calc(50% - 4px); top: -1px; }
+      .point.s { left: calc(50% - 4px); bottom: -1px; }
+      .point.w { left: 0; top: calc(50% - 8px); }
+      .point.e { right: 0; top: calc(50% - 8px); }
+      .radar-cross { background: var(--sweep-soft); }
+      .radar-cross.vertical { top: 0; width: 1px; height: 100%; }
+      .radar-cross.level { left: 0; width: 100%; height: 1px; }
+      .radar-readout { position: absolute; z-index: 2; right: 8px; bottom: 8px; min-width: 190px; padding: 6px 9px; border: 1px solid var(--available-line); border-radius: 5px; color: var(--available); background: var(--field); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: pre-line; pointer-events: none; }
+      .flight-marker::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; background: radial-gradient(circle, var(--sweep), transparent 70%); opacity: 0; pointer-events: none; }
+      .radar-stale .radar-sweep, .radar-stale .flight-marker::after { display: none; }
+      @media (prefers-reduced-motion: no-preference) {
+        .radar-sweep { animation: sweep 4s linear infinite; }
+        .flight-marker::after { animation: ping 4s linear var(--ping-delay, 0s) infinite; }
+        @keyframes sweep { to { transform: rotate(360deg); } }
+        @keyframes ping { 0% { opacity: .9; } 30%, 100% { opacity: 0; } }
+      }
+      @media (prefers-reduced-motion: reduce) { .radar-sweep { display: none; } }
     </style>
   </head>
   <body>
@@ -304,7 +381,7 @@
       </header>
 
       <section class="heading" aria-labelledby="page-title">
-        <h1 id="page-title">b-sharp ATC Midterm Demo</h1>
+        <h1 id="page-title">b-sharp ATC Final Demo</h1>
         <dl class="metrics" aria-label="Airport details">
           <div class="metric"><dt class="metric-label">Coordinates</dt><dd id="airport-coordinates" class="metric-value">—</dd></div>
           <div class="metric"><dt class="metric-label">Perimeter</dt><dd id="airport-perimeter" class="metric-value">—</dd></div>
@@ -313,22 +390,25 @@
         </dl>
       </section>
 
+      <div class="top-cards">
       <section class="panel incident-panel" aria-labelledby="incident-title">
-        <h2 id="incident-title">R3 · Incident support</h2>
+        <h2 id="incident-title">Incident support</h2>
         <p id="incident-summary" role="status">Checking data feeds…</p>
-        <ul id="incident-list" aria-label="Active data incidents and operator guidance"></ul>
         <button id="incident-contact" type="button" class="alert-button" hidden>Prepare status request</button>
-        <details><summary>Data feed status</summary><ul id="feed-reads"></ul></details>
+        <details id="incident-details"><summary>Details and data feed status</summary><ul id="incident-list" aria-label="Active data incidents and operator guidance"></ul><ul id="feed-reads"></ul></details>
         <details id="recovery-log" hidden><summary>Recent recoveries and closures</summary><ul id="recovery-list"></ul></details>
       </section>
 
       <section class="panel alerts-panel" id="alerts-panel" aria-labelledby="alerts-title">
         <div class="alert-toolbar">
-          <div><h2 id="alerts-title">R2 · Tower alerts</h2><p id="alert-summary" class="source-note" role="status">Loading Tower alerts…</p></div>
+          <div><h2 id="alerts-title">Tower alerts</h2><p id="alert-summary" class="source-note" role="status">Loading Tower alerts…</p></div>
           <div class="alert-actions"><button id="sound-toggle" class="alert-button" type="button" aria-pressed="true">Mute alert sounds</button><button id="sound-test" class="alert-button" type="button">Test sound</button><button id="alerts-refresh" class="alert-button" type="button">Refresh now</button></div>
         </div>
-        <p id="sound-note" class="source-note"></p>
-        <details><summary>Alert settings</summary>
+        <p id="brief-alert" class="source-note" role="status" hidden></p>
+        <p id="alerts-error" class="degraded-message" role="alert" hidden></p>
+        <ul id="alert-list" class="alert-list" aria-label="Active Tower alerts"></ul>
+        <details><summary>Settings and cleared alerts</summary>
+          <p id="sound-note" class="source-note"></p>
           <div class="alert-actions">
             <label>Repeat active alert sound
               <select id="alert-reminder">
@@ -345,13 +425,11 @@
               </select>
             </label>
           </div>
+          <p class="source-note">Severity 0: emergency · Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
+          <details><summary id="resolved-summary">Recently cleared alerts</summary><ul id="resolved-alert-list" class="alert-list" aria-label="Recently cleared Tower alerts"></ul></details>
         </details>
-        <p id="brief-alert" class="source-note" role="status" hidden></p>
-        <p class="source-note">Severity 1: unsafe separation · Severity 2: conflict. Tower clears alerts when resolved.</p>
-        <p id="alerts-error" class="degraded-message" role="alert" hidden></p>
-        <ul id="alert-list" class="alert-list" aria-label="Active Tower alerts"></ul>
-        <details><summary id="resolved-summary">Recently cleared alerts</summary><ul id="resolved-alert-list" class="alert-list" aria-label="Recently cleared Tower alerts"></ul></details>
       </section>
+      </div>
 
       <div class="content-grid">
         <section id="map-panel" class="panel map-panel" aria-labelledby="map-title">
@@ -364,15 +442,23 @@
           </div>
           <figure style="margin:0">
             <div class="airport-map" role="group" aria-label="North-up recorded aircraft positions around a centered airport runway schematic">
+              <div id="radar-scope" class="radar-scope" aria-hidden="true">
+                <i class="radar-sweep"></i>
+                <i class="radar-axis north-south"></i><i class="radar-axis east-west"></i>
+                <i class="radar-ring inner"></i><i class="radar-ring outer"></i>
+                <span class="ring-label inner">50 km</span><span class="ring-label outer">100 km</span>
+                <span class="point n">N</span><span class="point e">E</span><span class="point s">S</span><span class="point w">W</span>
+                <i id="radar-cross-x" class="radar-cross vertical" hidden></i><i id="radar-cross-y" class="radar-cross level" hidden></i>
+              </div>
               <div class="airport-inset">
                 <span id="map-label" class="map-label">Airport</span>
                 <div id="map-runways"></div>
               </div>
-              <span class="map-compass" aria-hidden="true">↑<br>N</span>
+              <div id="radar-readout" class="radar-readout">Hover for coordinates</div>
               <span id="map-scale" class="map-scale">200 km across · north up</span>
               <div id="aircraft-layer" class="aircraft-layer"></div>
             </div>
-            <figcaption>Fixed 200 km coordinate span · north up. Aircraft icons stay at their recorded coordinates; only text labels move for readability. Farther aircraft remain in the list. The centered runway drawing is schematic, not to geographic scale.</figcaption>
+            <figcaption>The centered runway drawing is schematic, not to scale.</figcaption>
           </figure>
           <p id="airport-aircraft-note" class="source-note" hidden>Airport area · additional aircraft labels shown here to keep the runways clear.</p>
           <div id="airport-aircraft-dock" class="airport-aircraft-dock" role="group" aria-label="Additional aircraft text labels; aircraft icons remain at their geographic positions"></div>
@@ -387,7 +473,6 @@
           <div class="section-heading">
             <h2 id="runways-title">Runway availability</h2>
             <span id="runway-summary" class="section-note">—</span>
-            <p class="source-note">Assigned aircraft only · record times are shown as supplied by Tower.</p>
           </div>
           <ul id="runway-list" class="runway-list" aria-label="Runway statuses">
             <li class="runway-card"><span class="runway-id">Waiting for airport data</span></li>
@@ -437,7 +522,7 @@
       let lastAlertSnapshot = null;
 
       // REQ-OPS-007: Tower owns alert state; Command displays it.
-      function alertTitle(alert) { return alert.type === "separation" ? "Unsafe separation" : "Conflict"; }
+      function alertTitle(alert) { return alert.severity === 0 ? "Emergency" : alert.type === "separation" ? "Unsafe separation" : "Conflict"; }
       function alertState(alert) {
         return ({ waiting: "Waiting for a safe destination", instructed: "Move instructed · awaiting Tower resolution", active: "Awaiting Tower resolution", resolved: "Cleared by Tower" })[alert.status];
       }
@@ -513,8 +598,8 @@
         error.hidden = snapshot.ignored_alert_count === 0;
         error.textContent = `${snapshot.ignored_alert_count} alert message(s) could not be matched safely. Check the Tower message format.`;
         lastAlertSnapshot = snapshot;
-        const severe = snapshot.active.filter(a => a.severity === 1).length;
-        document.getElementById("alert-summary").textContent = `${snapshot.active.length} active · ${severe} severity 1 · ${snapshot.active.length - severe} severity 2 · Tower-reported state`;
+        const count = level => snapshot.active.filter(a => a.severity === level).length;
+        document.getElementById("alert-summary").textContent = `${snapshot.active.length} active · ${count(0)} emergency · ${count(1)} severity 1 · ${count(2)} severity 2 · Tower-reported state`;
       }
 
       async function getJson(url) {
@@ -631,6 +716,21 @@
         return { x: 50 + east / halfWidth * 50, y: 50 - north / halfWidth * 50 };
       }
 
+      // The reverse of projectAircraft: what lies under a point on the map (x and y in percent).
+      function pointToCoordinates(x, y, airport, halfWidth) {
+        const radians = Math.PI / 180;
+        const east = (x - 50) / 50 * halfWidth;
+        const north = (50 - y) / 50 * halfWidth;
+        const latitude = airport.latitude + north / (6371000 * radians);
+        const longitude = airport.longitude + east / (6371000 * radians * Math.cos(airport.latitude * radians));
+        return { latitude, longitude: ((longitude + 540) % 360) - 180, km: Math.hypot(east, north) / 1000, bearing: bearingOf(x, y) };
+      }
+
+      // Compass bearing from the airport: 0 is north, 90 is east.
+      function bearingOf(x, y) {
+        return (Math.atan2(x - 50, 50 - y) * 180 / Math.PI + 360) % 360;
+      }
+
       function altitudeLabel(aircraft) {
         return Number.isFinite(aircraft.altitude) ? `${aircraft.altitude.toLocaleString()} ft` : "Altitude unavailable";
       }
@@ -715,7 +815,7 @@
             callout.type = "button";
             callout.className = `aircraft-callout${marker.classList.contains("arrival") ? " arrival" : marker.classList.contains("departure") ? " departure" : ""}`;
             callout.dataset.position = marker.dataset.position;
-            for (const level of [1, 2]) callout.classList.toggle(`alert-severity-${level}`, marker.classList.contains(`alert-severity-${level}`));
+            for (const level of [0, 1, 2]) callout.classList.toggle(`alert-severity-${level}`, marker.classList.contains(`alert-severity-${level}`));
             const copy = label.cloneNode(true);
             callout.append(copy);
             callout.addEventListener("click", () => marker.click());
@@ -775,8 +875,10 @@
           const title = document.createElement("strong");
           title.textContent = `${plane.aircraft_id} · ${altitudeLabel(plane)}`;
           const coordinates = document.createElement("span");
+          coordinates.className = "record-coords";
           coordinates.textContent = `Lat ${plane.latitude.toFixed(5)} · Lon ${plane.longitude.toFixed(5)}`;
           const state = document.createElement("span");
+          state.className = "record-state";
           const runway = airport?.runways.find(row => row.aircraft_id === plane.aircraft_id);
           state.textContent = `Radar: ${plane.status || "Unknown"}${runway ? ` · ${runwayLabel(runway)} / ${assignmentLabel(runway)}` : " · No Tower assignment recorded"}${!canPlot ? " · Waiting for airport center" : !onMap ? " · Outside map range" : ""}`;
           const time = document.createElement("time");
@@ -806,6 +908,9 @@
           marker.className = `flight-marker${plane.status === "Landing" ? " arrival" : plane.status === "Departing" ? " departure" : ""}`;
           marker.style.left = `${position.x}%`;
           marker.style.top = `${position.y}%`;
+          // Each plane glows as the four second sweep passes its bearing.
+          const sinceSweep = ((performance.now() / 1000 - bearingOf(position.x, position.y) / 90) % 4 + 4) % 4;
+          marker.style.setProperty("--ping-delay", `-${sinceSweep.toFixed(2)}s`);
           if (position.x < 25) marker.classList.add("edge-left");
           if (position.x > 75) marker.classList.add("edge-right");
           if (position.y > 65) marker.classList.add("edge-bottom");
@@ -857,6 +962,31 @@
         }
       }
 
+      // Crosshair and coordinates under the pointer.
+      function showPointer(event) {
+        const map = document.querySelector(".airport-map");
+        const frame = document.getElementById("radar-scope").getBoundingClientRect();
+        const x = (event.clientX - frame.left) / frame.width * 100;
+        const y = (event.clientY - frame.top) / frame.height * 100;
+        const airport = lastAirportSnapshot;
+        const inside = event.type !== "mouseleave" && x >= 0 && x <= 100 && y >= 0 && y <= 100
+          && !map.classList.contains("runway-focus") && airport && Number.isFinite(airport.latitude) && Number.isFinite(airport.longitude);
+        const vertical = document.getElementById("radar-cross-x");
+        const level = document.getElementById("radar-cross-y");
+        const readout = document.getElementById("radar-readout");
+        vertical.hidden = level.hidden = !inside;
+        if (!inside) {
+          readout.textContent = "Hover for coordinates";
+          return;
+        }
+        vertical.style.left = `${x}%`;
+        level.style.top = `${y}%`;
+        const point = pointToCoordinates(x, y, airport, MAP_HALF_WIDTH_METERS);
+        readout.textContent = `${formatCoordinates(point.latitude, point.longitude)}\n${point.km.toFixed(1)} km · bearing ${String(Math.round(point.bearing) % 360).padStart(3, "0")}°`;
+      }
+      document.querySelector(".airport-map").addEventListener("mousemove", showPointer);
+      document.querySelector(".airport-map").addEventListener("mouseleave", showPointer);
+
       function updateMapView() {
         const focused = document.getElementById("map-view").value === "runways";
         document.querySelector(".airport-map").classList.toggle("runway-focus", focused);
@@ -870,7 +1000,10 @@
         "Low on Gas": "is low on fuel",
         "Late by +2 hour": "is more than 2 hours late",
         "Late by +4 hour": "is more than 4 hours late",
+        "Hijacking": "is reporting a hijacking",
+        "Sick Passenger": "has a sick passenger",
       };
+      const isEmergency = data => data.severity === 0 || /hijack|sick[ _]passenger/i.test(data.reason || "");
 
       function describeMessage(content) {
         let data;
@@ -885,10 +1018,13 @@
         const say = (title, detail, tone = "", routine = false) => ({ title, detail, tone, routine, time });
 
         switch (data.type) {
+          case "EMERGENCY":
           case "CONFLICT":
-            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, "Conflict reported", "urgent");
+            return say(`${plane} ${CONFLICT_WORDS[data.reason] || data.reason}`, data.type === "EMERGENCY" || isEmergency(data) ? "Emergency" : "Conflict reported", "urgent");
+          case "EMERGENCY_RESOLVED":
+            return say(`${plane} emergency cleared`, data.reason, "good");
           case "CONFLICT_RESOLVED":
-            return say(`${plane} conflict cleared`,
+            return say(`${plane} ${isEmergency(data) ? "emergency" : "conflict"} cleared`,
               data.queue_position ? `Number ${data.queue_position} in line` : data.reason, "good");
           case "UNSAFE_SEPARATION":
             return say(`${plane} and ${data.other_aircraft_id} are too close`,
@@ -1057,9 +1193,17 @@
         if (systemStatusText.textContent !== status) systemStatusText.textContent = status;
         systemStatus.classList.toggle("degraded", Boolean(active.length || waiting));
         const summary = document.getElementById("incident-summary");
-        const summaryText = active.length ? active.map(issue => issue.title).join(" · ")
+        const overdue = " · Radar record overdue";
+        const onlyOverdue = active.every(issue => issue.title.endsWith(overdue));
+        const planes = active.map(issue => issue.title.replace(overdue, "")).join(", ");
+        const summaryText = active.length
+          ? (onlyOverdue ? `${active.length === 1 ? "1 plane hasn't" : `${active.length} planes haven't`} updated: ${planes}` : active.map(issue => issue.title).join(" · "))
           : waiting ? "Checking data feeds…" : "All four feeds are readable.";
         if (summary.textContent !== summaryText) summary.textContent = summaryText;
+        // Open the details once when something worse than an out of date plane appears.
+        const details = document.getElementById("incident-details");
+        if (!onlyOverdue && details.dataset.urgent !== "true") details.open = true;
+        details.dataset.urgent = String(!onlyOverdue);
         setListText("incident-list", active.map(issue => `Since ${clockTime(issue.opened)} · ${issue.guidance}`));
         document.getElementById("incident-contact").hidden = !active.length;
         document.getElementById("recovery-log").hidden = !recovered.length;

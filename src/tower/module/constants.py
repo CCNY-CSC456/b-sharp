@@ -105,6 +105,17 @@ LATE_REASONS = (LATE_2_HOURS, LATE_4_HOURS)
 
 PENDING, RESOLVED = "PENDING", "RESOLVED"
 
+# --- REQ-TOW-017: emergencies, exactly as radar sends them (radar's REQ-RAD-022) ---
+EMERGENCY          = "EMERGENCY"            # radar -> tower (every second until resolved)
+EMERGENCY_RESOLVED = "EMERGENCY_RESOLVED"   # tower -> radar (so it stops sending)
+EMERGENCY_SEVERITY = 0                      # command ranks emergencies (0) above everything (REQ-OPS-009)
+
+HIJACKING      = "Hijacking"
+SICK_PASSENGER = "Sick Passenger"
+EMERGENCY_REASONS = (HIJACKING, SICK_PASSENGER)
+# Command hears about emergencies as CONFLICT / CONFLICT_RESOLVED with severity 0, and emergencies are rows in the
+# conflicts table, so a conflict_id is never shared by a conflict and an emergency.
+
 ##--|======[1]======[2]======[3]======[>X<]======[5]======[6]======[7]======|-->
 
 ### NOTE From Separation

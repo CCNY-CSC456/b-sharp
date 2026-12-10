@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS aircraft (
     latitude REAL,
     longitude REAL,
     altitude REAL,
-    status TEXT CHECK(status IN ('Parked', 'Departing', 'Landing')),
+    status TEXT CHECK(status IN ('Flight', 'Landing', 'Parked', 'Departing')),   -- REQ-RAD-021: + Flight
     timestamp TEXT,
     runway_id TEXT
 );
@@ -83,6 +83,29 @@ CREATE TABLE IF NOT EXISTS departures (
 UPDATE aircraft
 SET latitude = ?, longitude = ?, timestamp = ?
 WHERE aircraft_id = ?;
+
+-- REQ-RAD-021: change a plane's status (Flight -> Landing -> Parked -> Departing -> Flight).
+-- name: update_aircraft_status
+UPDATE aircraft
+SET status = ?, timestamp = ?
+WHERE aircraft_id = ?;
+
+-- REQ-RAD-021: an aircraft table made before Flight existed refuses it. SQLite can't change a CHECK,
+-- so aircraft_repo.upgrade_aircraft_table renames it, recreates it (create_aircraft_table), copies the rows back
+-- and drops the old one.
+-- name: select_aircraft_table_sql
+SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'aircraft';
+
+-- name: rename_aircraft_table_before_flight
+ALTER TABLE aircraft RENAME TO aircraft_before_flight;
+
+-- name: copy_aircraft_from_before_flight
+INSERT INTO aircraft (aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id)
+SELECT aircraft_id, latitude, longitude, altitude, status, timestamp, runway_id
+FROM aircraft_before_flight;
+
+-- name: drop_aircraft_before_flight
+DROP TABLE aircraft_before_flight;
 
 -- name: update_aircraft_landed
 UPDATE aircraft
@@ -160,5 +183,50 @@ ORDER BY assigned_at, rowid;
 UPDATE runway_timers
 SET done = 1
 WHERE timer_key = ?;
+
+-- REQ-RAD-022: emergencies (hijacking, sick passenger). Same shape and workflow as conflicts.
+-- name: create_emergencies_table
+CREATE TABLE IF NOT EXISTS emergencies (
+    emergency_id TEXT PRIMARY KEY,
+    aircraft_id TEXT,
+    reason TEXT,
+    status TEXT CHECK(status IN ('OPEN', 'RESOLVED')),
+    opened_at TEXT,
+    resolved_at TEXT
+);
+
+-- name: check_open_emergency_by_reason
+SELECT 1
+FROM emergencies
+WHERE aircraft_id = ? AND reason = ? AND status = 'OPEN';
+
+-- name: insert_emergency
+INSERT INTO emergencies (emergency_id, aircraft_id, reason, status, opened_at)
+VALUES (?, ?, ?, 'OPEN', ?);
+
+-- name: select_all_emergencies
+SELECT emergency_id, aircraft_id, reason, status, opened_at, resolved_at
+FROM emergencies
+ORDER BY rowid;
+
+-- name: select_emergencies_by_status
+SELECT emergency_id, aircraft_id, reason, status, opened_at, resolved_at
+FROM emergencies
+WHERE status = ?
+ORDER BY rowid;
+
+-- name: select_latest_flight_emergency
+SELECT status
+FROM emergencies
+WHERE aircraft_id = ?
+  AND reason = ?
+  AND opened_at > COALESCE((SELECT departed_at FROM departures WHERE aircraft_id = ?), '')
+ORDER BY rowid DESC
+LIMIT 1;
+
+-- name: resolve_emergency
+UPDATE emergencies
+SET status = 'RESOLVED', resolved_at = ?
+WHERE emergency_id = ? AND aircraft_id = ? AND status = 'OPEN';
 
 ----|                                 [END]                                 |-->

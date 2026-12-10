@@ -55,6 +55,30 @@ A reason can be reported once per flight (tower counts plane + reason as one con
 
 The inbox is read once per pass for every plane, and nothing waits on one plane, so many planes work at once.
 
+## Statuses (REQ-RAD-021)
+```
+Flight  --(tower assigns a landing runway)-->  Landing    --(30s: LANDED + PARKED)-->  Parked
+Parked  --(tower assigns a takeoff runway)-->  Departing  --(30s: DEPARTED)-------->  Flight
+```
+- A new plane can start in any of the four: `shim create f1 40.70 -73.80 3000 Flight`.
+- Only a plane in `Flight` (or already `Landing`) can request landing; only a `Parked` (or already `Departing`)
+  plane can request takeoff. Anything else prints `Error: p1 is Parked; only a plane in Flight can request landing`.
+- `shim run` makes each change when tower assigns the runway, and again 30 seconds later, and prints it, e.g.
+  `f1: status Flight -> Landing (runway R1, until 14:00:30)`. (`check-replies` only saves the runway.)
+- Each change is sent to tower as `STATUS_CHANGED` (old_status, new_status, runway_id, transition_ends_at).
+- An old `radar.db` is upgraded automatically to allow `Flight` (its planes are kept).
+
+## R3: emergencies (REQ-RAD-022)
+Same workflow as conflicts, but sent as `EMERGENCY` (before any conflicts) every second until tower answers
+`EMERGENCY_RESOLVED`.
+```
+python -m src.radar.airplane shim report-emergency b2 1       # 1 HIJACKING, 2 SICK_PASSENGER (or the name)
+python -m src.radar.airplane shim emergencies                 # table of every emergency, OPEN or RESOLVED
+python -m src.radar.airplane shim run                         # "!!! sent 1 EMERGENCY signal(s): b2 Hijacking" every 1s
+python -m src.radar.airplane.fake_cli fake-emergency-resolved <emergency-id>   # TESTING: be tower, resolve it
+python -m src.radar.airplane shim run --once                  # "b2: emergency HIJACKING resolved by tower"
+```
+
 ## Walkthrough: R2 without tower running
 ```
 python -m src.radar.airplane create              # b2, 40.70, -73.80, 3000, Landing
