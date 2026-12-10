@@ -9,6 +9,8 @@ Command shall notify the operator of emergencies and rank alerts by severity.
 - Alerts are ranked by severity: emergency is severity 0, unsafe separation is severity 1, conflicts are severity 2.
 - Hijacking and Sick Passenger are emergencies.
 - A matching resolution from Tower clears the emergency.
+- An active emergency is titled Emergency, shown as a solid red card, and marks the affected aircraft.
+- Sound and operator actions behave as they do for other Tower alerts (REQ-OPS-007).
 
 ## Workflow
 

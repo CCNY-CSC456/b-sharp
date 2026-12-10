@@ -102,7 +102,7 @@ function setupAlertControls(refreshDashboard) {
     if (!hasBaseline) brief.hidden = true;
     if (shortLived.length) {
       const labels = shortLived.map(alert =>
-        (alert.type === "separation" ? "Unsafe separation" : "Conflict") + " · " + alert.aircraft_ids.join(" / "));
+        (alert.severity === 0 ? "Emergency" : alert.type === "separation" ? "Unsafe separation" : "Conflict") + " · " + alert.aircraft_ids.join(" / "));
       brief.textContent = "Last reported and cleared between updates · " + labels.join(" • ");
       brief.hidden = false;
     }
