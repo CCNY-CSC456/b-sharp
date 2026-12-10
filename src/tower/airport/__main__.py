@@ -124,7 +124,12 @@ def describe_separation(event):
 
 def describe_conflict(change):
     """One line for a conflict tower recorded or resolved."""
-    name = f"Conflict {change['conflict_id']}: {change['aircraft_id']} {change['reason']}"
+    if change.get("emergency"):  # REQ-TOW-017
+        name = f"!!! EMERGENCY {change['conflict_id']}: {change['aircraft_id']} {change['reason']}"
+        if change.get("type") != CONFLICT_RESOLVED:
+            return f"{name}, goes to the top of the landing queue (told command)"
+    else:
+        name = f"Conflict {change['conflict_id']}: {change['aircraft_id']} {change['reason']}"
     if change.get("type") != CONFLICT_RESOLVED:
         return f"{name}, moves up {change['spots']} (told command)"
     where = "has a runway or left" if change["queue_position"] is None else f"now #{change['queue_position']} in the queue"
