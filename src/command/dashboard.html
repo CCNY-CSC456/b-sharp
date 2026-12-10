@@ -134,7 +134,7 @@
       .map-aircraft { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
       .map-aircraft.empty { color: var(--muted); font-size: 9px; font-weight: 500; }
       .source-note { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
-      .stale-data .airport-map, .stale-data .runway-list { opacity: .6; }
+      .stale-data .airport-inset, .stale-data .runway-list { opacity: .6; }
       .map-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 12px; }
       .map-controls label { color: var(--muted); font-size: 11px; }
       .map-controls select { max-width: 100%; margin-left: 4px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); background: var(--field); font-size: 11px; }
@@ -262,6 +262,13 @@
       .flight-marker.alert-severity-1, .aircraft-callout.alert-severity-1, .aircraft-record.alert-severity-1 { color: var(--danger); outline: 2px solid var(--danger); }
       .flight-marker.alert-severity-2, .aircraft-callout.alert-severity-2, .aircraft-record.alert-severity-2 { color: var(--warning); outline: 2px solid var(--warning); }
       .aircraft-alert-detail { color: inherit; font-weight: 650; }
+      .incident-panel { margin-bottom: 18px; }
+      .incident-panel summary { cursor: pointer; }
+      .incident-panel ul { padding-left: 20px; line-height: 1.55; overflow-wrap: anywhere; }
+      .incident-panel li + li { margin-top: 4px; }
+      .incident-panel details { margin-top: 12px; }
+      .incident-panel ul:empty { display: none; }
+      .record-warning { color: var(--danger); }
       .alerts-stale { opacity: .7; }
     </style>
   </head>
@@ -282,6 +289,15 @@
           <div class="metric"><dt class="metric-label">Runways</dt><dd id="airport-runway-count" class="metric-value">—</dd></div>
           <div class="metric"><dt class="metric-label">Latest record time</dt><dd class="metric-value"><time id="airport-updated">—</time></dd></div>
         </dl>
+      </section>
+
+      <section class="panel incident-panel" aria-labelledby="incident-title">
+        <h2 id="incident-title">R3 · Incident support</h2>
+        <p id="incident-summary" role="status">Checking data feeds…</p>
+        <ul id="incident-list" aria-label="Active data incidents and operator guidance"></ul>
+        <button id="incident-contact" type="button" class="alert-button" hidden>Prepare status request</button>
+        <details><summary>Data feed status</summary><ul id="feed-reads"></ul></details>
+        <details id="recovery-log" hidden><summary>Recent recoveries and closures</summary><ul id="recovery-list"></ul></details>
       </section>
 
       <section class="panel alerts-panel" id="alerts-panel" aria-labelledby="alerts-title">
@@ -371,7 +387,6 @@
       let lastAirportSnapshot = null;
       let lastAircraftSnapshot = null;
       let selectedAircraft = null;
-      let refreshing = false;
       let lastAlertSnapshot = null;
 
       // REQ-OPS-007: Tower owns alert state; Command displays it.
@@ -524,7 +539,7 @@
 
       async function getJson(url) {
         const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 5000);
+        const timeout = window.setTimeout(() => controller.abort(), 2000);
         try {
           const response = await fetch(url, { headers: { Accept: "application/json" }, signal: controller.signal, cache: "no-store" });
           if (!response.ok) throw new Error(`Request failed (${response.status})`);
@@ -532,11 +547,6 @@
         } finally {
           window.clearTimeout(timeout);
         }
-      }
-
-      function setStatus(degraded) {
-        systemStatus.classList.toggle("degraded", degraded);
-        systemStatusText.textContent = degraded ? "DATA LINKS DEGRADED" : "DATA LINKS NORMAL";
       }
 
       // REQ-OPS-004: "RWY 01" style labels, matching the runway availability column.
@@ -792,6 +802,12 @@
           const time = document.createElement("time");
           setRecordTime(time, plane.timestamp, "Position recorded ");
           record.append(title, coordinates, state, time);
+          if (["old", "unknown"].includes(plane.record_freshness)) {
+            const warning = document.createElement("strong");
+            warning.className = "record-warning";
+            warning.textContent = plane.record_freshness === "old" ? "Last known position · record overdue" : "Position time unverified";
+            record.append(warning);
+          }
           const warnings = alertsForAircraft(plane.aircraft_id);
           if (warnings.length) {
             const detail = document.createElement("span");
@@ -869,7 +885,12 @@
       document.getElementById("map-view").addEventListener("change", updateMapView);
       new ResizeObserver(layoutAircraftLabels).observe(document.querySelector(".airport-map"));
 
+      let lastVisibleMessages = null;
       function renderMessages(messages) {
+        const recent = messages.slice(-12).reverse();
+        const signature = JSON.stringify(recent);
+        if (lastVisibleMessages === signature) return;
+        lastVisibleMessages = signature;
         if (!messages.length) {
           const empty = document.createElement("li");
           empty.className = "empty-state";
@@ -878,7 +899,6 @@
           return;
         }
 
-        const recent = messages.slice(-12).reverse();
         const items = recent.map((message) => {
           const item = document.createElement("li");
           item.className = "message";
@@ -894,72 +914,177 @@
         messageList.replaceChildren(...items);
       }
 
-      async function refreshDashboard() {
-        if (refreshing) return;
-        refreshing = true;
-        try {
-          const [airportResult, messagesResult, aircraftResult, alertsResult] = await Promise.allSettled([
-            getJson("/api/airport"),
-            getJson("/api/command-messages"),
-            getJson("/api/aircraft"),
-            getJson("/api/alerts"),
-          ]);
+      // REQ-OPS-008. A read confirms reachability. Aircraft record times come from Radar.
+      const feeds = [
+        { id: "airport", label: "Tower runways", url: "/api/airport", apply: updateAirport,
+          guidance: "Verify assignments with Tower before relying on runway availability." },
+        { id: "aircraft", label: "Radar positions", url: "/api/aircraft", apply: updatePositions,
+          guidance: "Verify current aircraft positions with Tower before using the map." },
+        { id: "messages", label: "Tower inbox", url: "/api/command-messages", apply: updateInbox,
+          guidance: "Use a separate coordination channel to confirm new Tower messages." },
+        { id: "alerts", label: "Tower alerts", url: "/api/alerts", apply: updateTowerAlerts,
+          guidance: "Confirm active alerts with Tower before treating them as cleared." },
+      ];
+      const incidents = new Map();
+      const recovered = [];
+      const clockTime = time => new Date(time).toLocaleTimeString();
+      const elapsed = time => Math.max(0, Math.floor((Date.now() - time) / 1000));
 
-          const airportReady = airportResult.status === "fulfilled";
-          const messagesReady = messagesResult.status === "fulfilled";
-          const aircraftReady = aircraftResult.status === "fulfilled";
-          const alertsReady = alertsResult.status === "fulfilled";
-          setStatus(!airportReady || !messagesReady || !aircraftReady || !alertsReady);
-          updateAlerts(alertsReady ? alertsResult.value : null);
+      function reportIssue(key, title, guidance) {
+        const opened = incidents.get(key)?.opened ?? Date.now();
+        incidents.set(key, { title, guidance, opened });
+      }
 
-          const airportError = document.getElementById("airport-error");
-          if (airportReady) {
-            renderAirport(airportResult.value);
-            lastAirportSnapshot = airportResult.value;
-          } else {
-            if (!lastAirportSnapshot) {
-              document.getElementById("map-label").textContent = "Airport";
-              for (const id of ["airport-perimeter", "airport-coordinates", "airport-runway-count", "airport-updated", "runway-summary"]) {
-                document.getElementById(id).textContent = "—";
-              }
-              document.getElementById("airport-updated").removeAttribute("datetime");
-              mapRunways.replaceChildren();
-              runwayList.replaceChildren();
-            }
-            document.querySelector(".content-grid").classList.add("stale-data");
-            document.getElementById("airport-source").textContent = lastAirportSnapshot ? "Tower unavailable · last received data" : "Tower data unavailable";
-            airportError.textContent = lastAirportSnapshot
-              ? "Tower data could not be refreshed. The airport center and runway assignments are from the last successful read and may have changed."
-              : "Tower airport data is not available yet. Start Tower with the shared airport database; Command will retry automatically.";
-            airportError.hidden = false;
-          }
+      function closeIssue(key, result = "Recovered") {
+        const issue = incidents.get(key);
+        if (!issue) return;
+        incidents.delete(key);
+        recovered.unshift(`${clockTime(Date.now())} · ${issue.title} · ${result} after ${elapsed(issue.opened)}s`);
+        recovered.length = Math.min(recovered.length, 10);
+      }
 
-          const aircraftError = document.getElementById("aircraft-error");
-          document.getElementById("map-panel").classList.toggle("radar-stale", !aircraftReady);
-          if (aircraftReady) {
-            lastAircraftSnapshot = aircraftResult.value;
-            aircraftError.hidden = true;
-          } else {
-            aircraftError.textContent = lastAircraftSnapshot
-              ? "Radar positions could not be refreshed. Showing the last successful read; coordinates may have changed."
-              : "Radar positions are unavailable. Start Radar using the shared radar.db; Command will retry automatically.";
-            aircraftError.hidden = false;
-            if (!lastAircraftSnapshot) document.getElementById("aircraft-summary").textContent = "Radar positions unavailable";
-          }
-          renderAircraft();
-          renderAlerts();
+      function setListText(id, lines) {
+        const list = document.getElementById(id);
+        // Leave stable text in place for keyboard users and screen readers.
+        if (list.children.length === lines.length && lines.every((line, i) => list.children[i].textContent === line)) return;
+        list.replaceChildren(...lines.map(text => {
+          const item = document.createElement("li");
+          item.textContent = text;
+          return item;
+        }));
+      }
 
-          const messageError = document.getElementById("message-error");
-          if (messagesReady) {
-            renderMessages(messagesResult.value);
-            messageError.hidden = true;
-          } else {
-            messageError.textContent = "Tower messaging is unavailable. The rest of the dashboard remains visible.";
-            messageError.hidden = false;
-          }
-        } finally {
-          refreshing = false;
+      function renderIncidentSupport() {
+        const waiting = feeds.some(feed => !feed.checked);
+        const active = [...incidents.values()];
+        const status = active.length ? "DATA LINKS DEGRADED" : waiting ? "CONNECTING" : "DATA LINKS NORMAL";
+        if (systemStatusText.textContent !== status) systemStatusText.textContent = status;
+        systemStatus.classList.toggle("degraded", Boolean(active.length || waiting));
+        const summary = document.getElementById("incident-summary");
+        const summaryText = active.length ? active.map(issue => issue.title).join(" · ")
+          : waiting ? "Checking data feeds…" : "All four feeds are readable.";
+        if (summary.textContent !== summaryText) summary.textContent = summaryText;
+        setListText("incident-list", active.map(issue => `Since ${clockTime(issue.opened)} · ${issue.guidance}`));
+        document.getElementById("incident-contact").hidden = !active.length;
+        document.getElementById("recovery-log").hidden = !recovered.length;
+        setListText("recovery-list", recovered);
+        setListText("feed-reads", feeds.map(feed => {
+          const state = !feed.checked ? "Checking" : feed.failed ? "Unavailable" : "Readable";
+          const last = feed.lastRead ? `Last successful read ${clockTime(feed.lastRead)}` : "No data received yet";
+          return `${feed.label} · ${state} · ${last}`;
+        }));
+      }
+
+      document.getElementById("incident-contact").addEventListener("click", () => {
+        const input = document.getElementById("message-input");
+        if (!input.value.trim()) {
+          input.value = ("Please confirm status: " + [...incidents.values()].map(issue => issue.title).join(", ")).slice(0, input.maxLength);
         }
+        messageFeedback.textContent = "Review the draft before sending to Tower.";
+        input.focus();
+      });
+
+      function updateAirport(snapshot) {
+        const error = document.getElementById("airport-error");
+        if (snapshot) {
+          renderAirport(snapshot);
+          lastAirportSnapshot = snapshot;
+        } else {
+          if (!lastAirportSnapshot) {
+            document.getElementById("map-label").textContent = "Airport";
+            document.getElementById("runway-summary").textContent = "No data received yet";
+            runwayList.replaceChildren();
+          }
+          document.querySelector(".content-grid").classList.add("stale-data");
+          document.getElementById("airport-source").textContent = lastAirportSnapshot ? "Tower unavailable · last received data" : "Tower data unavailable";
+          error.textContent = lastAirportSnapshot ? "Runway assignments are from the last successful read and may have changed." : "No runway data received yet. Command will retry automatically.";
+          error.hidden = false;
+        }
+        renderAircraft();
+      }
+
+      function updatePositions(snapshot) {
+        const error = document.getElementById("aircraft-error");
+        document.getElementById("map-panel").classList.toggle("radar-stale", !snapshot);
+        error.hidden = Boolean(snapshot);
+        if (!snapshot) {
+          error.textContent = lastAircraftSnapshot ? "Showing last known aircraft positions. Current coordinates are unconfirmed." : "No aircraft data received yet. Command will retry automatically.";
+          if (!lastAircraftSnapshot) document.getElementById("aircraft-summary").textContent = "Radar positions unavailable";
+          return;
+        }
+        lastAircraftSnapshot = snapshot;
+        const current = new Set();
+        for (const plane of snapshot.aircraft) {
+          const key = "plane:" + plane.aircraft_id;
+          current.add(key);
+          if (plane.record_freshness === "old" || plane.record_freshness === "unknown") {
+            const old = plane.record_freshness === "old";
+            const title = plane.aircraft_id + (old ? " · Radar record overdue" : " · Radar record time unverified");
+            const detail = old ? `Last recorded ${plane.timestamp} (warning after ${snapshot.stale_after_seconds}s).` : "The source timestamp is missing, invalid or ahead of the clock.";
+            reportIssue(key, title, `${plane.aircraft_id}: ${detail} Confirm current position with Tower.`);
+          } else {
+            closeIssue(key, plane.record_freshness === "parked" ? "Aircraft parked" : "Recent record received");
+          }
+        }
+        for (const key of incidents.keys()) {
+          if (key.startsWith("plane:") && !current.has(key)) closeIssue(key, "Aircraft left the displayed records");
+        }
+        if (snapshot.lifecycle_available === false) {
+          reportIssue("lifecycle", "Departure reports unavailable", "Check Tower messaging before assuming a displayed aircraft is still present.");
+        } else closeIssue("lifecycle");
+        if (snapshot.invalid_coordinate_count) {
+          reportIssue("coordinates", "Invalid Radar coordinates", `Verify ${snapshot.invalid_coordinate_count} omitted record(s) with Radar.`);
+        } else closeIssue("coordinates");
+        renderAircraft();
+        renderAlerts();
+      }
+
+      function updateInbox(messages) {
+        const error = document.getElementById("message-error");
+        error.hidden = Boolean(messages);
+        if (messages) renderMessages(messages);
+        else {
+          if (!feeds.find(feed => feed.id === "messages").lastRead) messageList.replaceChildren();
+          error.textContent = "Tower inbox unavailable. Previously received messages may be out of date.";
+        }
+      }
+
+      function updateTowerAlerts(snapshot) {
+        updateAlerts(snapshot);
+        if (snapshot) {
+          if (snapshot.ignored_alert_count) {
+            reportIssue("alert-format", "Unmatched Tower events", "Check event identifiers with Tower before assuming an incident cleared.");
+          } else closeIssue("alert-format");
+        }
+        renderAlerts();
+        renderAircraft();
+      }
+
+      async function pollFeed(feed) {
+        try {
+          const snapshot = await getJson(feed.url);
+          feed.apply(snapshot);
+          feed.lastRead = Date.now();
+          feed.failed = false;
+          closeIssue(feed.id);
+        } catch {
+          feed.failed = true;
+          feed.apply(null);
+          const last = feed.lastRead ? `Last successful read ${clockTime(feed.lastRead)}.` : "No data received yet.";
+          reportIssue(feed.id, feed.label + " unavailable", `${feed.label}: ${last} ${feed.guidance}`);
+        } finally {
+          feed.checked = true;
+          feed.pending = null;
+          renderIncidentSupport();
+        }
+      }
+
+      function refreshDashboard() {
+        // One request per feed in flight. A slow read cannot hold up later polls of other feeds.
+        for (const feed of feeds) {
+          if (!feed.pending) feed.pending = pollFeed(feed);
+        }
+        return Promise.all(feeds.map(feed => feed.pending));
       }
 
       document.getElementById("message-form").addEventListener("submit", async (event) => {
@@ -973,25 +1098,29 @@
         messageFeedback.textContent = "Sending to Tower…";
         try {
           const response = await fetch("/messages", {
+            signal: AbortSignal.timeout(5000),
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ sender: "command", recipient: "tower", content }),
           });
           if (!response.ok) throw new Error(`Request failed (${response.status})`);
-          input.value = "";
+          if (input.value.trim() === content) input.value = "";
           messageFeedback.textContent = "Message sent to Tower.";
-          await refreshDashboard();
+          closeIssue("outbound");
+          renderIncidentSupport();
+          void refreshDashboard();
         } catch {
           messageFeedback.classList.add("error");
-          messageFeedback.textContent = "Message was not sent. Check messaging availability and try again.";
-          setStatus(true);
+          messageFeedback.textContent = "Delivery unconfirmed. Your draft is available. Check with Tower before retrying.";
+          reportIssue("outbound", "Message delivery unconfirmed", "Keep your draft. Check with Tower before retrying a message whose delivery is uncertain.");
+          renderIncidentSupport();
         } finally {
           sendButton.disabled = false;
         }
       });
 
       refreshDashboard();
-      window.setInterval(refreshDashboard, 5000);
+      window.setInterval(refreshDashboard, 1000);
     </script>
   </body>
 </html>
