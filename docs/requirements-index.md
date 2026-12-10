@@ -28,4 +28,5 @@
 | REQ-RAD-018 | Radar | Conflict Signals to Tower | src/radar/airplane/conflicts.py, src/radar/airplane/monitor.py | tests/radar/test_conflicts.py, tests/radar/test_monitor.py | |
 | REQ-RAD-019 | Radar | 30s Runway Delay before LANDED/PARKED or DEPARTED | src/radar/airplane/runway_delay.py, src/radar/airplane/monitor.py | tests/radar/test_runway_delay.py, tests/radar/test_monitor.py | |
 | REQ-RAD-020 | Radar | Change Aircraft Position | src/radar/airplane/aircraft_repo.py, src/radar/airplane/__main__.py | tests/radar/test_set_position.py | |
+| REQ-RAD-022 | Radar | Emergency Signals to Tower (Hijacking, Sick Passenger) | src/radar/airplane/emergencies.py, src/radar/airplane/monitor.py, src/radar/airplane/arg_cli.py | tests/radar/test_emergencies.py | |
 | REQ-TOW-016 | Tower | Land Only Over or Near the Airport | src/tower/airport/coordinates.py, src/tower/airport/scheduler.py, src/tower/airport/airport_repo.py | tests/tower/test_landing_zone.py | |

@@ -71,6 +71,16 @@ CONFLICT_COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec("ID",       lambda c: c["conflict_id"], align="<"),
 )
 
+# REQ-RAD-022
+EMERGENCY_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec("Aircraft", lambda e: e["aircraft_id"],  align="<"),
+    ColumnSpec("Reason",   lambda e: e["reason"],       align="<"),
+    ColumnSpec("Status",   lambda e: e["status"],       align="<"),
+    ColumnSpec("Opened",   lambda e: e["opened_at"],    align="<"),
+    ColumnSpec("Resolved", lambda e: e["resolved_at"],  align="<"),
+    ColumnSpec("ID",       lambda e: e["emergency_id"], align="<"),
+)
+
 AIRCRAFT_INFO_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("Latitude",  lambda info: f"{info['latitude']:.4f}"      ),
     FieldSpec("Longitude", lambda info: f"{info['longitude']:.4f}"     ),
@@ -204,6 +214,26 @@ def format_conflicts_list(conflicts: Sequence[Any]) -> str:
     if not conflicts:
         return "\nNo conflicts in radar.db yet."
     return render_table(CONFLICT_COLUMNS, conflicts)
+
+
+def format_emergency_opened(aircraft_id: str, reason: str, emergency_id: Any, warning: str) -> str:
+    """REQ-RAD-022: a boxed alert, so an emergency stands out from ordinary output."""
+    lines = [
+        f"!!! EMERGENCY: {reason} on {aircraft_id} !!!",
+        warning,
+        f"id {emergency_id}",
+    ]
+    width = max(len(line) for line in lines)
+    border = "+" + "-" * (width + 2) + "+"
+    body = [f"| {line:<{width}} |" for line in lines]
+    hint = "`python -m src.radar.airplane shim run` sends it to tower every second until tower resolves it."
+    return "\n" + "\n".join([border, *body, border, hint])
+
+
+def format_emergencies_list(emergencies: Sequence[Any]) -> str:
+    if not emergencies:
+        return "\nNo emergencies in radar.db yet."
+    return render_table(EMERGENCY_COLUMNS, emergencies)
 
 
 def format_error(error: Any) -> str:
